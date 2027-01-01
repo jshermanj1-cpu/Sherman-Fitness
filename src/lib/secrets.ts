@@ -14,4 +14,6 @@ export const same = (a: string, b: string) => {
   return x.length === y.length && timingSafeEqual(x, y);
 };
 export const cronSecret = () => key('CRON_SECRET');
-export const appUrl = () => (process.env.APP_URL || 'http://localhost:3000').replace(/\/+$/, '');
+/** Vercel supplies its own production address, so APP_URL is only needed elsewhere or with a custom domain. */
+const hosted = () => process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
+export const appUrl = () => (process.env.APP_URL || hosted() || 'http://localhost:3000').replace(/\/+$/, '');

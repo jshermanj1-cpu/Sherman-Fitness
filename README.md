@@ -21,7 +21,17 @@ Open http://localhost:3000. Sign-in codes and reminder emails appear at http://l
 | `npm run simulate` | Simulates a year of workouts for 20 teams and reports repeats and spacing. |
 | `npm run jobs -- --once` | Runs the scheduled job once against a running site. |
 
-## Put it online
+## Put it online with Vercel
+
+[vercel.json](vercel.json) holds the settings: servers in Frankfurt, database setup on every production release, and reminders checked every 30 minutes.
+
+1. Import the repository in Vercel and connect a Neon PostgreSQL database in Frankfurt. This sets `DATABASE_URL`.
+2. Add `AUTH_SECRET`, `CRON_SECRET`, `SMTP_URL` and `MAIL_FROM`. Add `APP_URL` only if you use your own domain.
+3. Deploy. Add `CONTENT_MODE=preview` while testing before the workouts are approved.
+
+Give the database and secrets to the Production environment only, so a contributor's preview never touches real data.
+
+## Put it online anywhere else
 
 1. Create a PostgreSQL database and an SMTP email account. Any provider works.
 2. Set the variables in [.env.example](.env.example) on your host. `APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, `SMTP_URL` and `MAIL_FROM` are required.
