@@ -7,7 +7,7 @@ type Limb = P | [x: number, y: number, bend: 1 | -1] | [jx: number, jy: number, 
 interface Pose {
   front?: boolean; hip: P; chest: P; head?: P; spine?: P;
   arms: [Limb, Limb]; legs: [Limb, Limb]; toes?: [P, P];
-  /** Limbs that do the moving, drawn in blue. */
+  /** Limbs that do the moving, drawn in the bright color. */
   moves?: ('a0' | 'a1' | 'l0' | 'l1')[];
   arrows?: [x1: number, y1: number, x2: number, y2: number][]; circles?: [x: number, y: number, r: number][];
 }
@@ -93,7 +93,9 @@ export const PICTURES: Record<string, Picture> = {
   'overhead-reach': { poses: [{ ...front, arms: [[34, 36, 40, 26], [66, 36, 60, 26]] }, { ...front, arms: [[34, 36, 40, 26], [62, 3]], moves: ['a1'] }] },
 };
 
-export type Ink = 'near' | 'far' | 'move' | 'prop' | 'plane' | 'floor' | 'head' | 'hint';
+/** Body parts are filled shapes; props, floor and hints are lines. */
+export type Ink = 'kit' | 'skin' | 'far' | 'move' | 'prop' | 'plane' | 'floor' | 'hint';
+export const FILLED: ReadonlySet<Ink> = new Set(['kit', 'skin', 'far', 'move', 'plane']);
 export interface Stroke { d: string; ink: Ink }
 const r = (n: number) => Math.round(n * 10) / 10;
 const line = (...p: P[]) => p.map(([x, y], i) => `${i ? 'L' : 'M'}${r(x)} ${r(y)}`).join('');
@@ -114,22 +116,49 @@ export const PROPS: Record<Prop, string> = {
   seat: 'M29 46L31 75H55M32 75V92M53 75V92', support: 'M70 92V42M70 74H92M91 74V92', counter: 'M79 92V55H99M97 55V92', wall: 'M88 4V92',
   'wall-behind': 'M4 92V2H96V92z', 'seat-front': 'M33 75H67M35 75V92M65 75V92M35 75V48H65V75', 'support-front': 'M38 92V47H62V92M38 62H62',
 };
+/** A limb segment: two circles joined by their outer tangents. All segments wind the same way, so they merge when filled. */
+function taper(a: P, b: P, ra: number, rb: number): string {
+  const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (d <= Math.abs(ra - rb) + 0.01) { const [c, q] = ra > rb ? [a, ra] : [b, rb]; return `M${r(c[0] - q)} ${r(c[1])}a${q} ${q} 0 1 1 ${2 * q} 0a${q} ${q} 0 1 1 ${-2 * q} 0z`; }
+  const turn = Math.atan2(b[1] - a[1], b[0] - a[0]), open = Math.acos((ra - rb) / d);
+  const at = (c: P, q: number, w: number) => `${r(c[0] + q * Math.cos(w))} ${r(c[1] + q * Math.sin(w))}`;
+  return `M${at(a, ra, turn + open)}A${ra} ${ra} 0 ${open < Math.PI / 2 ? 1 : 0} 1 ${at(a, ra, turn - open)}L${at(b, rb, turn - open)}A${rb} ${rb} 0 ${open > Math.PI / 2 ? 1 : 0} 1 ${at(b, rb, turn + open)}z`;
+}
+const mix = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+/** A closed shape, wound the same way as the limbs. */
+const solid = (...p: P[]) => line(...(p.reduce((s, [x, y], i) => { const [u, v] = p[(i + 1) % p.length]; return s + x * v - u * y; }, 0) > 0 ? p : [...p].reverse())) + 'z';
+
 function strokes(p: Pose): Stroke[] {
   const out: Stroke[] = [], tx = p.chest[0] - p.hip[0], ty = p.chest[1] - p.hip[1], len = Math.hypot(tx, ty) || 1;
   const across: P = [-ty / len, tx / len]; // from the left shoulder to the right one, seen from the front
-  const root = (c: P, w: number, n: number): P => (p.front ? [c[0] + across[0] * w * (n ? 1 : -1), c[1] + across[1] * w * (n ? 1 : -1)] : c);
+  const off = (c: P, w: number): P => [c[0] + across[0] * w, c[1] + across[1] * w];
+  const root = (c: P, w: number, n: number): P => (p.front ? off(c, n ? w : -w) : c);
   const limb = (kind: 'a' | 'l', n: 0 | 1) => {
     const arm = kind === 'a', from = root(arm ? p.chest : p.hip, arm ? 8 : 4, n), l = (arm ? p.arms : p.legs)[n];
     const [mid, end] = joint(from, l, arm ? 12.6 : 19.6, p.front ? (n ? -1 : 1) : arm ? 1 : -1);
     const toe: P = p.front ? [n ? 4 : -4, 1] : p.toes?.[n] ?? [6, 1];
-    out.push({ d: line(from, mid, end, ...(arm ? [] : [[end[0] + toe[0], end[1] + toe[1]] as P])), ink: p.moves?.includes(`${kind}${n}`) ? 'move' : n && !p.front ? 'far' : 'near' });
+    const d = arm ? taper(from, mid, 3, 2.3) + taper(mid, end, 2.3, 1.7) + taper(end, end, 2.1, 2.1)
+      : taper(from, mid, 4.7, 3.4) + taper(mid, mix(mid, end, 0.35), 3.2, 3.3) + taper(mix(mid, end, 0.35), end, 3.3, 2) + taper(end, [end[0] + toe[0], end[1] + toe[1]], 2.2, 1.7);
+    out.push({ d, ink: p.moves?.includes(`${kind}${n}`) ? 'move' : n && !p.front ? 'far' : arm ? 'skin' : 'kit' });
   };
-  limb('a', 1); limb('l', 1);
-  out.push({ d: p.spine ? `M${p.hip.join(' ')}Q${p.spine.join(' ')} ${p.chest.join(' ')}` : line(p.hip, p.chest), ink: 'near' });
-  if (p.front) out.push({ d: line(root(p.chest, 8, 0), root(p.chest, 8, 1)) + line(root(p.hip, 4, 0), root(p.hip, 4, 1)), ink: 'near' });
-  limb('l', 0); limb('a', 0);
-  const [hx, hy] = p.head ?? [p.chest[0] + (tx / len) * 13, p.chest[1] + (ty / len) * 13];
-  out.push({ d: `M${r(hx - 7)} ${r(hy)}a7 7 0 1 0 14 0a7 7 0 1 0 -14 0z`, ink: 'head' });
+  if (!p.front) limb('a', 1);
+  limb('l', 1);
+  const [hx, hy] = p.head ?? [p.chest[0] + (tx / len) * 13, p.chest[1] + (ty / len) * 13], tilt = Math.atan2(hy - p.chest[1], hx - p.chest[0]), deg = r((tilt * 180) / Math.PI);
+  const crown = [r(hx + 6.4 * Math.cos(tilt)), r(hy + 6.4 * Math.sin(tilt))], chin = [r(hx - 6.4 * Math.cos(tilt)), r(hy - 6.4 * Math.sin(tilt))];
+  out.push({ d: taper(p.chest, [hx, hy], 2.6, 2.2) + `M${chin.join(' ')}A6.4 5.2 ${deg} 1 1 ${crown.join(' ')}A6.4 5.2 ${deg} 1 1 ${chin.join(' ')}z`, ink: 'skin' });
+  limb('l', 0);
+  if (p.spine) {
+    const on = (s: number): P => mix(mix(p.hip, p.spine!, s), mix(p.spine!, p.chest, s), s), w = (s: number) => r(4.7 + 0.8 * s);
+    out.push({ d: [0, 1, 2, 3, 4, 5].map((i) => taper(on(i / 6), on((i + 1) / 6), w(i / 6), w((i + 1) / 6))).join(''), ink: 'kit' });
+  } else if (p.front) {
+    const waist = mix(p.chest, p.hip, 0.62), side = (n: number): P[] => [root(p.chest, 7.4, n), root(waist, 3.3, n), root(p.hip, 3.7, n)], [l, q] = [side(0), side(1)];
+    out.push({ d: solid(l[0], q[0], q[1], q[2], l[2], l[1]) + [l, q].map((s) => taper(s[0], s[1], 3.2, 2.9) + taper(s[1], s[2], 2.9, 3.6)).join('') + taper(l[0], q[0], 3.2, 3.2), ink: 'kit' });
+  } else { const waist = mix(p.chest, p.hip, 0.6); out.push({ d: taper(p.chest, waist, 5.3, 4.1) + taper(waist, p.hip, 4.1, 4.9), ink: 'kit' }); }
+  // Legs in the same colour join the body, so no seam shows at the hip.
+  const body = out.pop()!, joined = out.splice(0).filter((s) => s.ink !== 'kit' || ((body.d += s.d), false));
+  out.push(...joined, body);
+  if (p.front) limb('a', 1);
+  limb('a', 0);
   for (const a of p.arrows ?? []) out.push({ d: arrow(...a), ink: 'hint' });
   for (const [x, y, c] of p.circles ?? []) out.push({ d: `M${r(x + c)} ${y}A${c} ${c} 0 1 1 ${x} ${y - c}` + line([x - 3.5, y - c - 3], [x + 1, y - c], [x - 3, y - c + 3.5]), ink: 'hint' });
   return out;

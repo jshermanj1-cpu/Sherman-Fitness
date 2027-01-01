@@ -17,7 +17,7 @@ if (command === 'sheet') {
     if (twice.length) lines.push(`**לתשומת לב:** בהעדפת ”רק בישיבה“ אותו תרגיל חוזר פעמיים ברמה ${twice.join(', ')}.`, '');
     lines.push('נבדק על ידי: ____________  אישור / שינוי: ____________  תאריך: ____________', '');
   }
-  lines.push('## איך עושים כל תרגיל', '', 'בתמונות מתחילים מימין ומסיימים משמאל. מה שזז צבוע בכחול.', '', '![כל התרגילים](exercise-pictures.png)', '');
+  lines.push('## איך עושים כל תרגיל', '', 'בתמונות מתחילים מימין ומסיימים משמאל. מה שזז צבוע בירוק בהיר.', '', '![כל התרגילים](exercise-pictures.png)', '');
   for (const e of Object.values(EXERCISES)) lines.push(`**${e.name}**`, '', ...e.steps.map((s, i) => `${i + 1}. ${s}`), '', `ספירה: ${e.oneRep}`, '');
   lines.push('</div>', '');
   writeFileSync('docs/CONTENT-REVIEW.md', lines.join('\n'));

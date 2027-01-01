@@ -29,7 +29,7 @@ export function Me({ initial, teams }: { initial: MeView; teams: { pid: string; 
         <label className="field">יום מנוחה קבוע<select value={restDay ?? ''} onChange={(e) => setRestDay(e.target.value ? Number(e.target.value) : null)}><option value="">בלי</option>{DAYS.map(([n, d]) => <option key={n} value={n}>{n === 6 ? d : `יום ${d}`}</option>)}</select></label>
         <p className="muted">{rest.next ? `השינוי יתחיל ביום ראשון הקרוב. עד אז: ${dayLabel(rest.now) ?? 'בלי יום מנוחה קבוע'}.` : 'ביום הזה הרצף נשמר גם בלי אימון. שינוי של יום שכבר נבחר מתחיל ביום ראשון הבא.'}</p>
         <label className="check"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /><span>להציג את הכינוי והתוצאות שלי בלוח הקבוצה</span></label>
-        <label className="check"><input type="checkbox" checked={cheerable} onChange={(e) => setCheerable(e.target.checked)} /><span>לקבל 👏 מהקבוצה כשאני מסיים או מסיימת</span></label>
+        <label className="check"><input type="checkbox" checked={cheerable} onChange={(e) => setCheerable(e.target.checked)} /><span>לקבל פרגון מהקבוצה כשאני מסיים או מסיימת</span></label>
         <label className="check"><input type="checkbox" checked={celebrate} onChange={(e) => setCelebrate(e.target.checked)} /><span>לחגוג איתי אימון ראשון, 10 אימונים ועוד</span></label>
         {said && <Notice kind={said.ok ? 'good' : 'error'}>{said.text}</Notice>}{tip && <button type="button" className="btn second" onClick={() => { setName(tip); setTip(''); setSaid(null); }}>לבחור ”<bdi>{tip}</bdi>“</button>}
         <button className="btn" disabled={busy}>שמירה</button></form>

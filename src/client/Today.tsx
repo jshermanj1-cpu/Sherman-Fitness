@@ -8,7 +8,8 @@ import type { SavedItem } from '@/lib/results';
 import type { TodayView } from '@/lib/views';
 import { api, ApiError, OfflineError, words } from './api';
 import { JoinFlow } from './Join';
-import { Picture } from './Picture';
+import { Icon } from './Icon';
+import { Picture, Pose } from './Picture';
 import { mergeWork, type Merged } from './merge';
 import { dropOld, newKey, readWork, writeWork, type Timer, type Work } from './store';
 import { Copy, Dialog, Nav, Notice, ReportProblem, days, exercises, exercisesDone, exercisesLeft, workouts, workoutsLeft, zoneName } from './ui';
@@ -136,7 +137,7 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
   const closing = new Date(view.resetsAt).getTime() - (Date.now() + skew) < 20 * 60_000;
   const prefer = member?.prefer ?? null, suited = resolveLevel(items, prefer);
   const need = needs(items.map((i, n) => chosen(i, work.subs[n])), prefer);
-  const from = member?.cheers, cheers = from && (from.names.length ? `קיבלת 👏 מ: ${list([...from.names, ...(from.more ? [`עוד ${from.more}`] : [])])}` : from.more ? `קיבלת ${from.more} 👏` : '');
+  const from = member?.cheers, cheers = from && (from.names.length ? `קיבלת פרגון מ: ${list([...from.names, ...(from.more ? [`עוד ${from.more}`] : [])])}` : from.more ? from.more === 1 ? 'קיבלת פרגון אחד מהקבוצה' : `קיבלת ${from.more} פרגונים מהקבוצה` : '');
   const toGo = goal?.target ? goal.target - goal.done : null, crossed = toGo !== null && toGo <= 0;
   const goalLine = goal && (toGo === null ? `השלמנו יחד ${workouts(goal.done)} עד עכשיו. היעד הראשון ייקבע הלילה.` : crossed ? `הגענו ליעד! השבוע השלמנו יחד ${workouts(goal.done)}.` : `השבוע השלמנו יחד ${goal.done} מתוך ${goal.target} אימונים`);
   // Someone holding an invitation is asked to join first; trying without signing up stays one tap away.
@@ -144,53 +145,57 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
 
   return (<>
     <main className={member ? 'page with-nav' : 'page'}>
+      <section className={`hero${complete || guestDone ? ' done' : ''}`}>
       <header className="top">
         <button type="button" className="team-day" onClick={() => setDialog('zone')} aria-haspopup="dialog"><strong><bdi>{team.name}</bdi></strong><span>{view.dayLabel}</span></button>
         {!member && work.started && !work.finished && <button type="button" className="btn quiet small" onClick={() => askJoin(false)}>{invite ? 'הצטרפות' : 'התחברות'}</button>}
       </header>
       {say && !nearby && <Notice kind={say.kind}>{say.text}</Notice>}
-      {challenge.preview && <p className="preview">גרסת ניסיון. האימונים עדיין לא נבדקו על ידי איש או אשת מקצוע בתחום הכושר.</p>}
+      {challenge.state !== 'active' && !complete && <><h1>יום מנוחה לכולם</h1><p>אין אימון היום. הרצפים מושהים, כך שאף אחד לא מאבד את שלו. אימון חדש מחכה מחר.</p></>}
 
-      {challenge.state !== 'active' && !complete && <section className="card"><h1>יום מנוחה לכולם</h1><p>אין אימון היום. הרצפים מושהים, כך שאף אחד לא מאבד את שלו. אימון חדש מחכה מחר.</p></section>}
-
-      {complete && <section className="card done">
-        {member!.milestone && <Confetti />}
-        <p className="tick" aria-hidden="true">✓</p>
+      {complete && <>
+        <p className="tick" aria-hidden="true"><Icon name="check" size={38} /></p>
         <h1 ref={doneRef} tabIndex={-1}>כל הכבוד, <bdi>{member!.nickname}</bdi>!</h1>
-        {member!.milestone && <p className="party">{party(member!.milestone)}</p>}
-        {cheers && <p className="cheered">{cheers}</p>}
-        {member!.milestone?.kind !== 'first' && <p className="big">{totals!.week === 1 ? 'זה האימון הראשון שלך השבוע.' : `כבר ${workouts(totals!.week)} השבוע.`}</p>}
-        <p>{crossed ? <><strong className="gold">הגענו ליעד יחד!</strong> השבוע השלמנו {workouts(goal!.done)}.</> : toGo !== null && toGo <= 3 ? <strong>{toGo === 1 ? 'עוד אימון אחד' : `עוד ${workouts(toGo)}`} ונגיע ליעד השבועי.</strong> : <>הוספת אימון לקבוצה. {goalLine}{toGo !== null && '.'}</>}</p>
+        {member!.milestone && <p className="party"><Icon name="award" />{party(member!.milestone)}</p>}
+        <dl className="stats"><div><dt>שלי השבוע</dt><dd>{totals!.week}</dd></div><div><dt>רצף ימים</dt><dd>{totals!.streak}</dd></div><div><dt>הקבוצה</dt><dd><bdi dir="ltr">{goal!.done}{goal!.target !== null && `/${goal!.target}`}</bdi></dd></div></dl>
+        {cheers && <p className="cheered"><Icon name="praise" />{cheers}</p>}
+        <p>{crossed ? <><strong className="gold">הגענו ליעד יחד!</strong> השבוע השלמנו {workouts(goal!.done)}.</> : toGo !== null && toGo <= 3 ? <strong>{toGo === 1 ? 'עוד אימון אחד' : `עוד ${workouts(toGo)}`} ונגיע ליעד השבועי.</strong> : toGo === null ? 'הוספת אימון לקבוצה. היעד הראשון ייקבע הלילה.' : `הוספת אימון לקבוצה. עוד ${workouts(toGo)} ונגיע ליעד השבועי.`}</p>
         {crossed && <button type="button" className="btn" onClick={() => setDialog('share')}>לשתף את ההישג</button>}
         <Link className={crossed ? 'btn second' : 'btn'} href={`/t/${pid}/team`}>{toGo === null ? 'לראות איפה אנחנו עומדים' : 'לראות את ההתקדמות של הקבוצה'}</Link>
         {!crossed && <button type="button" className="btn second" onClick={() => setDialog('share')}>שיתוף התוצאה שלי</button>}
         <button type="button" className="btn quiet" onClick={() => setDialog('undo')}>ביטול הסימון</button>
-      </section>}
+      </>}
 
-      {guestDone && <section className="card done">
-        <p className="tick" aria-hidden="true">✓</p>
+      {guestDone && <>
+        <p className="tick" aria-hidden="true"><Icon name="check" size={38} /></p>
         <h1 ref={doneRef} tabIndex={-1}>{invite ? 'כל הכבוד, סיימת!' : 'האימון של היום הושלם!'}</h1>
         <p><strong>האימון עדיין לא נספר לקבוצה.</strong> {invite ? 'אפשר להצטרף עד סוף היום ולשמור אותו.' : 'כבר בקבוצה? אפשר להתחבר ולשמור. להצטרפות חדשה צריך קישור ממי שמנהל את הקבוצה.'}</p>
         {!stored ? <Notice kind="error">הדפדפן הזה לא שומר את הסימונים. השאירו את הדף פתוח עד שתשמרו.</Notice> : later && <p>הסימונים שמורים במכשיר הזה עד סוף היום.</p>}
         <button type="button" className={later ? 'btn second' : 'btn'} onClick={() => askJoin(true)}>{invite ? 'להצטרף ולשמור את האימון' : 'להתחבר ולשמור'}</button>
         {!later && <button type="button" className="btn quiet" onClick={() => setLater(true)}>אולי אחר כך</button>}
         <button type="button" className="btn quiet" onClick={() => setWork({ ...work, finished: false })}>חזרה לרשימה</button>
-      </section>}
+      </>}
 
-      {state === 'rest' && challenge.state === 'active' && <section className="card">
+      {state === 'rest' && challenge.state === 'active' && <>
         <h1>יום המנוחה נשמר</h1><p>תיהנו. אם תשנו את דעתכם, האימון מחכה כאן עד סוף היום.</p>
         <button type="button" className="btn second" disabled={busy} onClick={() => act('undo', {}, resume)}>{member!.result.items.some((i) => i.done) ? 'להמשיך מאיפה שעצרתי' : 'בכל זאת לעשות את האימון'}</button>
-      </section>}
+      </>}
 
       {active && <>
-        <h1 ref={workRef} tabIndex={-1}>{inviting ? `היום מתחילים עם ${chosen(items[0], work.subs[0]).text}` : challenge.snapshot!.title}</h1>
-        {inviting && <p>בוחרים רמה אחת. כל רמה נחשבת אימון אחד לקבוצה.</p>}
-        {goalLine && !work.started && <Link className="goal-link" href={`/t/${pid}/team`}><span>{goalLine}</span><span aria-hidden="true">‹</span></Link>}
-        <p className="muted">סבב אחד · {need.length ? `צריך ${list(need)}` : 'בלי ציוד'}</p>
-        {member?.weeklyRest && !work.started && <Notice>היום יום המנוחה הקבוע שלך. הרצף נשמר גם בלי אימון, ואם בא לך להתאמן, זה ייספר.</Notice>}
+        <div className="lead"><div>
+          <h1 ref={workRef} tabIndex={-1}>{inviting ? `היום מתחילים עם ${chosen(items[0], work.subs[0]).text}` : challenge.snapshot!.title}</h1>
+          <p className="muted">{inviting ? 'בוחרים רמה אחת. כל רמה נחשבת אימון אחד לקבוצה.' : `סבב אחד · ${need.length ? `צריך ${list(need)}` : 'בלי ציוד'}`}</p>
+        </div>{!work.started && <Pose move={chosen(items[0], work.subs[0])} seated={variant(chosen(items[0], work.subs[0]), prefer).seated} className="figure" />}</div>
         <fieldset className="levels"><legend className="sr">בחירת רמה</legend>
           {([1, 2, 3] as const).map((l) => <label key={l}><input type="radio" name="level" checked={work.level === l} disabled={!ready} onChange={() => pickLevel(l)} /><span><b>רמה {l}</b><small>{exercises(challenge.snapshot!.levels[l - 1].length)}</small></span></label>)}
         </fieldset>
+      </>}
+      {challenge.preview && <p className="preview">גרסת ניסיון. האימונים עדיין לא נבדקו על ידי איש או אשת מקצוע בתחום הכושר.</p>}
+      </section>
+
+      {active && <>
+        {member?.weeklyRest && !work.started && <Notice>היום יום המנוחה הקבוע שלך. הרצף נשמר גם בלי אימון, ואם בא לך להתאמן, זה ייספר.</Notice>}
+        {goalLine && !work.started && <Link className="goal-link" href={`/t/${pid}/team`}><span>{goalLine}</span><span aria-hidden="true">‹</span></Link>}
         {work.started && <div className="progress"><p role="status">{left ? exercisesLeft(left) : 'כל התרגילים בוצעו'}</p><span aria-hidden="true">{work.checks.map((c, n) => <i key={n} className={c ? 'on' : ''} />)}</span></div>}
         {suited.missing.length > 0 && <Notice>{suited.missing.length === items.length ? 'לאימון הזה' : 'לחלק מהתרגילים כאן'} אין היום אפשרות {prefer === 'seated' ? 'בישיבה' : 'בלי רצפה'}. אפשר לבחור רמה אחרת, להחליף תרגיל בעצמכם או לנוח היום. מה שסימנתם נשמר.</Notice>}
         <ol className="moves" aria-label={`התרגילים ברמה ${work.level}`}>
@@ -251,8 +256,12 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
 }
 
 const party = (m: NonNullable<NonNullable<TodayView['member']>['milestone']>) =>
-  m.kind === 'first' ? '🎉 האימון הראשון שלך! איזו התחלה.' : m.kind === 'back' ? '🎉 כיף שחזרת! ממשיכים מכאן.' : `🎉 ${m.all} אימונים! כל הכבוד.`;
-const Confetti = () => <span className="confetti" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</span>;
+  m.kind === 'first' ? 'האימון הראשון שלך! איזו התחלה.' : m.kind === 'back' ? 'כיף שחזרת! ממשיכים מכאן.' : `${m.all} אימונים! כל הכבוד.`;
+/** "10 סקוואטים" as a large number with its name beside it. Screen readers get the plain sentence. */
+function Title({ move }: { move: Move }) {
+  const timed = move.counting === 'seconds', name = timed ? move.text.slice(0, move.text.lastIndexOf(',')) : move.text.replace(/^\d+ /, '').replace(/, סך הכול$/, '');
+  return <><span className="sr">{move.text}</span><span className="amount" aria-hidden="true"><b>{move.target}</b>{(timed || move.counting === 'total') && <small>{timed ? 'שניות' : 'סך הכול'}</small>}</span><span aria-hidden="true">{name}</span></>;
+}
 
 function MoveRow({ item, sub, auto, prefer, started, done, next, timer, onTimer, onSwap, onCheck }: { item: Item; sub: string | null; auto: boolean; prefer: Prefer; started: boolean; done: boolean; next: boolean; timer?: Timer; onTimer: (t: Timer) => void; onSwap: () => void; onCheck: () => void }) {
   const [open, setOpen] = useState(false), move = chosen(item, sub), way = variant(move, prefer);
@@ -260,9 +269,10 @@ function MoveRow({ item, sub, auto, prefer, started, done, next, timer, onTimer,
   return (
     <li className={`move${done ? ' is-done' : ''}${next ? ' is-next' : ''}`}>
       {next && <p className="next">הבא בתור</p>}
-      <h2>{done && <span className="ok"><span aria-hidden="true">✓</span> בוצע</span>}{move.text}</h2>
+      <div className="move-head"><h2>{done ? <><span className="ok"><Icon name="check" size={18} /> בוצע</span>{move.text}</> : <Title move={move} />}</h2>
+        {!done && !next && !open && <Pose move={move} seated={way.seated} className="thumb" />}</div>
       {!done && <>
-        <Picture move={move} seated={way.seated} />
+        {(next || open) && <Picture move={move} seated={way.seated} />}
         {!fits(move, prefer) && <p className="needs unfit">{auto ? 'לא מתאים להעדפה שלך, ואין לו תחליף מתאים היום.' : 'בחירה שלך. היא לא לפי ההעדפה ששמרת.'}</p>}
         {sub && <p className="muted">{auto && prefer && 'הוחלף לפי ההעדפה שלך. '}במקום: {item.text}</p>}
         {way.setup.length > 0 && <p className="needs">צריך {list(needs([move], prefer))}</p>}
@@ -270,8 +280,8 @@ function MoveRow({ item, sub, auto, prefer, started, done, next, timer, onTimer,
       </>}
       {started && <button key="mark" type="button" className={`btn mark${done ? ' quiet' : next ? '' : ' second'}`} onClick={onCheck}>{done ? 'ביטול סימון' : 'סיימתי את התרגיל'}<span className="sr">: {move.text}</span></button>}
       {!done && <><div className="row">
-        <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>איך עושים?<span className="sr"> {move.text}</span></button>
-        <button type="button" className="btn quiet" onClick={onSwap}>החלפת תרגיל<span className="sr">: {item.text}</span></button>
+        <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="how" size={20} />איך עושים?<span className="sr"> {move.text}</span></button>
+        <button type="button" className="btn quiet" onClick={onSwap}><Icon name="swap" size={20} />החלפת תרגיל<span className="sr">: {item.text}</span></button>
       </div>
       {open && <HowTo move={move} />}</>}
     </li>

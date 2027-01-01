@@ -30,7 +30,7 @@ export async function cheersFor(q: Q, teamId: string, accountId: string, day: Da
 export async function cheer(db: Db, pid: string, accountId: string | undefined, input: { member?: unknown; on?: unknown }) {
   const { team } = await requireMember(db, pid, accountId), day = localDay(now(), team.zone);
   const to = (await finishedToday(db, team, accountId!, day)).find((p) => p.id === input.member);
-  if (!to || to.you || !to.cheerable) throw new AppError(409, 'no_cheer', 'אי אפשר לשלוח 👏 כרגע. רעננו את הדף.');
+  if (!to || to.you || !to.cheerable) throw new AppError(409, 'no_cheer', 'אי אפשר לשלוח פרגון כרגע. רעננו את הדף.');
   if (input.on === false) await db.query('delete from cheers c using memberships m where m.id=$1 and c.team_id=m.team_id and c.to_account=m.account_id and c.day=$2 and c.from_account=$3', [to.id, day, accountId]);
   else await db.query('insert into cheers(team_id, day, from_account, to_account, created_at) select team_id, $2, $3, account_id, $4 from memberships where id=$1 on conflict do nothing', [to.id, day, accountId, now()]);
   return finishedToday(db, team, accountId!, day);

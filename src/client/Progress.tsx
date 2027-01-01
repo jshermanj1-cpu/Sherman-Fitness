@@ -15,8 +15,8 @@ export function Progress({ initial }: { initial: ProgressView }) {
   const go = async (n: number) => { setError(''); try { setV(await api(`t/${v.team.pid}/progress?month=${shift(v.month, n)}`)); } catch (e) { setError(words(e)); } };
   const lead = new Date(`${v.month}-01T12:00:00Z`).getUTCDay(), title = new Date(`${v.month}-01T12:00:00Z`).toLocaleDateString('he-IL', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return (<>
-    <main className="page with-nav"><h1>ההתקדמות שלי</h1>
-      <dl className="stats"><div><dt>השבוע</dt><dd>{t.week}</dd></div><div><dt>כל האימונים</dt><dd>{t.all}</dd></div><div><dt>רצף נוכחי</dt><dd>{days(t.streak)}</dd></div><div><dt>הרצף הכי ארוך</dt><dd>{days(t.best)}</dd></div></dl>
+    <main className="page with-nav"><section className="hero"><h1>ההתקדמות שלי</h1>
+      <dl className="stats four"><div><dt>השבוע</dt><dd>{t.week}</dd></div><div><dt>כל האימונים</dt><dd>{t.all}</dd></div><div><dt>רצף נוכחי</dt><dd>{days(t.streak)}</dd></div><div><dt>הרצף הכי ארוך</dt><dd>{days(t.best)}</dd></div></dl></section>
       <div className="month"><button type="button" className="btn quiet" disabled={v.month <= v.earliest} onClick={() => go(-1)}>הקודם</button><h2 aria-live="polite">{title}</h2><button type="button" className="btn quiet" disabled={v.month >= v.today.slice(0, 7)} onClick={() => go(1)}>הבא</button></div>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="cal" aria-hidden="true">{DAYS.map(([n, d]) => <span key={n} className="dow">{d}</span>)}</div>

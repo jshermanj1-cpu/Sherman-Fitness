@@ -36,10 +36,10 @@ export async function sendMail(mail: Mail) {
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]!);
 /** Mail apps default to left-to-right, so every message states its direction. */
-export const rtl = (html: string) => `<div dir="rtl" lang="he" style="font-family:sans-serif;font-size:18px;line-height:1.5;color:#15203b;max-width:520px;margin:auto;padding:24px;text-align:right">${html}</div>`;
+export const rtl = (html: string) => `<div dir="rtl" lang="he" style="font-family:sans-serif;font-size:18px;line-height:1.5;color:#10241d;max-width:520px;margin:auto;padding:24px;text-align:right">${html}</div>`;
 export function buttonMail(lines: string[], button: string, href: string, footer: [string, string]) {
   return {
     text: `${lines.join('\n')}\n\n${button}: ${href}\n\n${footer[0]}: ${footer[1]}\n`,
-    html: rtl(`${lines.map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join('')}<p style="margin:24px 0"><a href="${esc(href)}" style="background:#1f4fd1;color:#fff;padding:14px 24px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">${esc(button)}</a></p><p style="font-size:14px"><a href="${esc(footer[1])}" style="color:#15203b">${esc(footer[0])}</a></p>`),
+    html: rtl(`${lines.map((l) => `<p style="margin:0 0 8px">${esc(l)}</p>`).join('')}<p style="margin:24px 0"><a href="${esc(href)}" style="background:#0f3d31;color:#fff;padding:14px 24px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block">${esc(button)}</a></p><p style="font-size:14px"><a href="${esc(footer[1])}" style="color:#10241d">${esc(footer[0])}</a></p>`),
   };
 }
