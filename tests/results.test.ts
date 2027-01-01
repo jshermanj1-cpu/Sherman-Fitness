@@ -65,6 +65,31 @@ describe('finishing a workout', () => {
     expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200]);
     expect(all.at(-1)!.data.totals.all).toBe(1); expect(all.at(-1)!.data.goal.done).toBe(1);
   });
+  it('refuses an old save over a newer one, accepts a retry, and never lets a late Finish end a rest day', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), b = await captain.finishBody(pid, 2), key = () => crypto.randomUUID();
+    const save = (done: boolean[], revision: number) => captain.post(`t/${pid}/partial`, { ...b, revision, items: b.items.map((i: any, n: number) => ({ ...i, done: done[n] })) });
+    expect((await save([true, false], 0)).data.result).toMatchObject({ state: 'partial', revision: 1 });
+    expect((await save([true, false], 0)).data.result.revision).toBe(1); // the same save, sent again
+    const old = await save([false, false], 0);
+    expect(old.status).toBe(409); expect(old.data.error).toMatchObject({ code: 'changed_elsewhere', message: 'האימון השתנה במכשיר אחר. הנה המצב העדכני.' });
+    expect((await captain.get(`t/${pid}/today`)).data.member.result.items[0].done).toBe(true);
+    const rest = { day: b.day, revision: 1, key: 'rest-key-1' };
+    expect((await captain.post(`t/${pid}/rest`, rest)).data.result).toMatchObject({ state: 'rest', revision: 2 }); expect((await captain.post(`t/${pid}/rest`, rest)).status).toBe(200);
+    for (const revision of [0, 1, 2]) expect((await captain.post(`t/${pid}/finish`, { ...b, revision, key: key() })).status).toBe(409);
+    expect((await save([true, true], 2)).status).toBe(409);
+    const back = (await captain.post(`t/${pid}/undo`, { day: b.day, revision: 2, key: key() })).data.result;
+    expect(back).toMatchObject({ state: 'undone', level: 2, revision: 3 }); expect(back.items.map((i: any) => i.done)).toEqual([true, false]); // checks survive the rest
+    const done = { ...b, revision: 3, key: key() };
+    expect((await captain.post(`t/${pid}/finish`, done)).data.totals.all).toBe(1); expect((await captain.post(`t/${pid}/finish`, done)).data.totals.all).toBe(1);
+  });
+  it('keeps checks made before choosing to rest midway', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), b = await captain.finishBody(pid, 3), items = b.items.map((i: any, n: number) => ({ ...i, done: n < 2 }));
+    expect((await captain.post(`t/${pid}/rest`, { ...b, items, key: 'rest-key-2' })).data.result.state).toBe('rest');
+    const back = (await captain.post(`t/${pid}/undo`, { day: b.day, revision: 1, key: 'undo-key-2' })).data.result;
+    expect(back.items.map((i: any) => i.done)).toEqual([true, true, false]); expect(back.level).toBe(3);
+  });
   it('keeps an undone workout undone when an old request arrives late', async () => {
     at('2027-04-06T09:00:00Z');
     const { captain, pid } = await newTeam(), body = await captain.finishBody(pid);
@@ -140,6 +165,7 @@ describe('the daily workout', () => {
     expect((await publishedCards(db)).some((c) => c.id === card_id)).toBe(false);
   });
   it('serves only approved content in approved mode, and rests with an alert when there is none', async () => {
+    db = await freshDb(); // the test above withdraws a random card, which may be the one approved here
     process.env.CONTENT_MODE = 'approved';
     try {
       at('2027-07-06T09:00:00Z');

@@ -46,7 +46,12 @@ export const withOthers = (level: Item[]): Item[] =>
 /** Brings an unreviewed saved list up to date: its other exercises, what can be done sitting, and its pictures. */
 export const refreshPreview = (level: Item[]): Item[] => {
   const now = <T extends Move>(m: T): T => (EXERCISES[m.exerciseId] ? { ...m, seated: !!EXERCISES[m.exerciseId].seated, art: artOf(m.exerciseId) } : m);
-  return withOthers(level).map((i) => ({ ...now(i), alternatives: i.alternatives.map(now), others: i.others?.map(now) }));
+  // Choices saved earlier stay, because someone may have picked one. Newer choices are added after them.
+  const added = withOthers(level.map((i) => ({ ...i, others: undefined })));
+  return level.map((i, n) => {
+    const old = i.others ?? [], known = new Set([...i.alternatives, ...old].map((m) => m.exerciseId));
+    return { ...now(i), alternatives: i.alternatives.map(now), others: [...old.map(now), ...(added[n].others ?? []).filter((m) => !known.has(m.exerciseId))] };
+  });
 };
 /** The exercise a person switched to, or undefined if the line doesn't offer it. */
 export const swapFor = (i: Item, id: string | null | undefined) => [...i.alternatives, ...(i.others ?? [])].find((a) => a.exerciseId === id);

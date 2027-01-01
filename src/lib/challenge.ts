@@ -34,6 +34,11 @@ export async function readChallenge(q: Q, teamId: string, day: Day) {
 export async function todaysChallenge(q: Q, team: { id: string; zone: string }, library: Card[] = LIBRARY): Promise<Challenge> {
   const today = localDay(now(), team.zone);
   const saved = await readChallenge(q, team.id, today);
+  if (saved?.preview && saved.state === 'active' && !previewMode()) {
+    // Switching to approved-only must not leave an unreviewed workout up until midnight. Credit and streaks are kept.
+    await q.query(`update daily_challenges set state='withdrawn' where team_id=$1 and day=$2 and preview`, [team.id, today]);
+    return (await readChallenge(q, team.id, today))!;
+  }
   if (saved) return saved;
   const history = await q.query<Past>(
     'select day, identity, signature, family, effort, mains from daily_challenges where team_id=$1 and day < $2 and day >= $3 order by day desc', [team.id, today, addDays(today, -40)]);

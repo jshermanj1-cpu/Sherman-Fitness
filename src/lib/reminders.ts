@@ -9,27 +9,33 @@ import { isRestDay, restRows } from './rest';
 import { readResult } from './results';
 import { appUrl, same, sign } from './secrets';
 import { requireMember, type Team } from './teams';
-import { clockTime, dayName, isZone, localDay, scheduledInstant, weekday, type Day } from './time';
+import { LAST_SLOT, SLOTS } from './slots';
+import { addDays, clockTime, dayName, endOfDay, isZone, localDay, scheduledInstant, weekday, type Day } from './time';
 
 export type Purpose = 'captain' | 'personal';
-export interface Reminder { enabled: boolean; days: number[]; time: string; zone: string }
-const MAX_ATTEMPTS = 5, RETRY_MINUTES = 10;
+/** `early` means that on some days of the coming year the email goes out before the chosen time. See `sendAt`. */
+export interface Reminder { enabled: boolean; days: number[]; time: string; zone: string; early?: boolean }
+const MAX_ATTEMPTS = 5, RETRY_MINUTES = 10, GAP_HOURS = 3;
 
 export async function readReminder(q: Q, team: Team, accountId: string, purpose: Purpose): Promise<Reminder> {
   const [r] = await q.query<Reminder>('select enabled, days, time, zone from reminders where team_id=$1 and account_id=$2 and purpose=$3', [team.id, accountId, purpose]);
-  return r ?? { enabled: false, days: [1, 2, 3, 4, 5, 6, 7], time: '08:00', zone: team.zone };
+  if (r) return { ...r, early: sometimesEarly(r, team.zone) };
+  return { enabled: false, days: [1, 2, 3, 4, 5, 6, 7], time: '08:00', zone: team.zone };
 }
 export async function saveReminder(db: Db, pid: string, accountId: string | undefined, purpose: Purpose, input: Partial<Record<keyof Reminder, unknown>>) {
   const { team } = await requireMember(db, pid, accountId, { captain: purpose === 'captain' });
+  // Switching off always works, whatever time was stored.
+  if (input.enabled !== true) { await db.query('update reminders set enabled=false where team_id=$1 and account_id=$2 and purpose=$3', [team.id, accountId, purpose]); return readReminder(db, team, accountId!, purpose); }
   const days = [...new Set(Array.isArray(input.days) ? input.days : [])].sort();
   const zone = purpose === 'captain' ? team.zone : input.zone;
-  if (!days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7) || (input.enabled && !days.length)) throw new AppError(400, 'bad_days', 'בחרו לפחות יום אחד.');
-  if (typeof input.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) throw new AppError(400, 'bad_time', 'בחרו שעה.');
+  if (!days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7) || !days.length) throw new AppError(400, 'bad_days', 'בחרו לפחות יום אחד.');
+  if (typeof input.time !== 'string' || !SLOTS.includes(input.time)) throw new AppError(400, 'bad_time', 'בחרו שעה מהרשימה.');
   if (!isZone(zone as string)) throw new AppError(400, 'bad_zone', 'בחרו אזור זמן מהרשימה.');
   await db.query(
     `insert into reminders(team_id, account_id, purpose, enabled, days, time, zone, effective_from) values ($1,$2,$3,$4,$5,$6,$7,$8)
      on conflict (team_id, account_id, purpose) do update set enabled=excluded.enabled, days=excluded.days, time=excluded.time, zone=excluded.zone,
-       effective_from=excluded.effective_from, unsubscribed_at=null`, [team.id, accountId, purpose, input.enabled === true, JSON.stringify(days), input.time, zone, now()]);
+       effective_from=excluded.effective_from, unsubscribed_at=null`, [team.id, accountId, purpose, true, JSON.stringify(days), input.time, zone, now()]);
+  return readReminder(db, team, accountId!, purpose);
 }
 
 const unsubscribeToken = (id: string) => `${id}.${sign('unsubscribe', id)}`;
@@ -41,14 +47,32 @@ export async function unsubscribe(q: Q, raw: unknown) {
 
 interface Due extends Reminder { id: string; account_id: string; purpose: Purpose; email: string; role: string; effective_from: Date; team: Team }
 
+/**
+ * When the email for this day goes out: at the chosen time, but never in the last hour of the team's day, where a
+ * half-hourly job could miss it. Clock changes move this by themselves, so a time that is fine in January still works in July.
+ */
+export function sendAt(day: Day, time: string, zone: string, teamZone: string): Date {
+  const when = scheduledInstant(day, time, zone), latest = endOfDay(localDay(when, teamZone), teamZone).getTime() - 60 * 60_000;
+  return when.getTime() > latest ? new Date(latest) : when;
+}
+function sometimesEarly({ time, zone }: Pick<Reminder, 'time' | 'zone'>, teamZone: string) {
+  if (zone === teamZone) return time > LAST_SLOT;
+  const today = localDay(now(), zone);
+  for (let n = 0; n < 366; n += 3) { const day = addDays(today, n); if (sendAt(day, time, zone, teamZone) < scheduledInstant(day, time, zone)) return true; }
+  return false;
+}
+
 /** The team day a reminder should go out for right now, or null if it isn't time. */
 export function dueDay(r: Pick<Due, 'days' | 'time' | 'zone' | 'effective_from'>, teamZone: string, at: Date): Day | null {
-  const day = localDay(at, r.zone);
-  if (!r.days.includes(weekday(day))) return null;
-  const when = scheduledInstant(day, r.time, r.zone);
-  if (at < when || when < r.effective_from) return null;
-  const teamDay = localDay(when, teamZone);
-  return teamDay === localDay(at, teamZone) ? teamDay : null;
+  const today = localDay(at, r.zone), open = localDay(at, teamZone);
+  // The person's date can already be, or not yet be, the one the reminder belongs to while the team's day is still open.
+  for (const n of [-1, 0, 1]) {
+    const day = addDays(today, n);
+    if (!r.days.includes(weekday(day))) continue;
+    const when = sendAt(day, r.time, r.zone, teamZone);
+    if (at >= when && when >= r.effective_from && localDay(when, teamZone) === open) return open;
+  }
+  return null;
 }
 
 async function current(q: Q, id: string): Promise<Due | null> {
@@ -106,14 +130,14 @@ async function deliver(db: Db, id: string, seen: Date) {
 /** The scheduled job. Safe to run every few minutes, late, twice, or in parallel. */
 export async function tick(db: Db) {
   const at = now(), out = { teams: 0, sent: 0, failed: 0, skipped: 0 };
+  await noticeGap(db, at);
   for (const team of await db.query<Team>(`select * from teams where status='active'`)) {
     try { await todaysChallenge(db, team); await ensureGoal(db, team, localDay(at, team.zone)); out.teams++; } catch (e) { console.error('daily job failed for a team', (e as Error).message); }
   }
   // A run that died while sending may have delivered, so it is reported and never repeated.
   await db.query(`update delivery_log set status='failed', reason='unknown outcome', retry_at=null, updated_at=$1 where status='pending' and updated_at < $2`, [at, new Date(at.getTime() - 15 * 60_000)]);
   for (const { id } of await db.query<{ id: string }>('select id from reminders where enabled')) {
-    const r = await deliver(db, id, at);
-    if (r) out[r as 'sent']++;
+    try { const r = await deliver(db, id, at); if (r) out[r as 'sent']++; } catch (e) { out.failed++; console.error('a reminder could not be processed', (e as Error).message); }
   }
   const ago = (days: number) => new Date(at.getTime() - days * 86_400_000);
   await db.query('delete from login_codes where created_at < $1', [ago(1)]);
@@ -121,8 +145,16 @@ export async function tick(db: Db) {
   await db.query('delete from rate_limits where bucket < $1', [ago(1)]);
   await db.query('delete from submission_keys where created_at < $1', [ago(7)]);
   if (process.env.NODE_ENV === 'production' && previewMode()) await alertOperator(db, 'preview_content', 'Unreviewed workouts are being served in production.', localDay(at, 'UTC'));
+  await db.query(`insert into job_runs(name, finished_at) values ('tick', $1) on conflict (name) do update set finished_at=greatest(job_runs.finished_at, excluded.finished_at)`, [now()]);
   await emailAlerts(db);
   return out;
+}
+
+/** The job can't report its own absence, so the next run reports how long it was away. */
+async function noticeGap(db: Db, at: Date) {
+  const [last] = await db.query<{ finished_at: Date }>(`select finished_at from job_runs where name='tick'`);
+  const hours = last ? (at.getTime() - last.finished_at.getTime()) / 3_600_000 : 0;
+  if (hours >= GAP_HOURS) await alertOperator(db, 'job_gap', `The scheduled job did not run for ${Math.floor(hours)} hours before ${at.toISOString()}.`, last.finished_at.toISOString());
 }
 
 async function emailAlerts(db: Db) {

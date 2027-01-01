@@ -34,7 +34,7 @@ export async function standing(q: Q, team: Team, accountId: string, day: Day) {
 }
 
 const closed = () => new AppError(409, 'day_closed', 'האימון של אתמול נסגר. האימון החדש מוכן.');
-const changed = (extra: object) => new AppError(409, 'changed_elsewhere', 'היום הזה עודכן במכשיר אחר. זה המצב העדכני. בדקו ונסו שוב.', { ...extra });
+const changed = (extra: object) => new AppError(409, 'changed_elsewhere', 'האימון השתנה במכשיר אחר. הנה המצב העדכני.', { ...extra });
 
 function checkItems(challenge: Challenge, level: unknown, items: unknown, all: boolean): SavedItem[] {
   const bad = () => new AppError(400, 'bad_items', 'זה לא תואם לאימון של היום. רעננו את הדף ונסו שוב.');
@@ -49,6 +49,8 @@ function checkItems(challenge: Challenge, level: unknown, items: unknown, all: b
     return { exerciseId: w.exerciseId, alt: got.alt ?? null, done: got.done === true };
   });
 }
+
+const sameItems = (a: SavedItem[], b: SavedItem[]) => a.length === b.length && a.every((x, n) => x.exerciseId === b[n].exerciseId && (x.alt ?? null) === (b[n].alt ?? null) && !!x.done === !!b[n].done);
 
 interface Body { day?: unknown; version?: unknown; level?: unknown; items?: unknown; key?: unknown; revision?: unknown }
 interface Step { q: Q; team: Team; member: Membership; accountId: string; day: Day; today: Day; result: Result; seen: boolean }
@@ -84,7 +86,8 @@ export const finish = (db: Db, pid: string, accountId: string | undefined, body:
   if (s.result.state === 'complete') return; // accepted before, on any device: the same single credit
   if (s.day !== s.today) throw closed();
   // A request we already handled, or one prepared before an undo, must never bring a result back.
-  if (s.seen || body.revision !== s.result.revision) throw changed({ result: s.result });
+  // A rest day ends only when the person says so, never because an older Finish arrived late.
+  if (s.seen || s.result.state === 'rest' || body.revision !== s.result.revision) throw changed({ result: s.result });
   const c = await openChallenge(s, body.version);
   await write(s, 'complete', body.level, checkItems(c, body.level, body.items, true), s.result.revision);
   await s.q.query('update memberships set preferred_level=$2 where id=$1', [s.member.id, body.level]);
@@ -92,16 +95,20 @@ export const finish = (db: Db, pid: string, accountId: string | undefined, body:
 
 export const savePartial = (db: Db, pid: string, accountId: string | undefined, body: Body) => change(db, pid, accountId, { ...body, key: null }, async (s) => {
   if (s.day !== s.today) throw closed();
-  if (s.result.state === 'complete' || s.result.state === 'rest' || body.revision !== s.result.revision) throw changed({ result: s.result });
-  const c = await openChallenge(s, body.version);
-  await write(s, 'partial', body.level, checkItems(c, body.level, body.items, false), s.result.revision);
+  if (s.result.state === 'complete' || s.result.state === 'rest') throw changed({ result: s.result });
+  const c = await openChallenge(s, body.version), items = checkItems(c, body.level, body.items, false);
+  if (s.result.state === 'partial' && s.result.level === body.level && sameItems(s.result.items, items)) return; // a retry of what is already saved
+  if (body.revision !== s.result.revision) throw changed({ result: s.result });
+  await write(s, 'partial', body.level, items, s.result.revision + 1);
 });
 
 export const markRest = (db: Db, pid: string, accountId: string | undefined, body: Body) => change(db, pid, accountId, body, async (s) => {
   if (s.result.state === 'rest') return;
   if (s.day !== s.today) throw closed();
   if (s.seen || s.result.state === 'complete' || body.revision !== s.result.revision) throw changed({ result: s.result });
-  await write(s, 'rest', null, [], s.result.revision);
+  // Checks made so far are kept, so changing one's mind later doesn't mean starting over.
+  const kept = body.items === undefined ? s.result.items : checkItems(await openChallenge(s, body.version), body.level, body.items, false);
+  await write(s, 'rest', body.items === undefined ? s.result.level : body.level, kept, s.result.revision + 1);
 });
 
 /** Takes back a completion or a rest day. The checklist comes back so the person can finish again. */

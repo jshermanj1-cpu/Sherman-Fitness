@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, words } from './api';
 import { note } from './store';
-import { Notice } from './ui';
+import { Dialog, Notice } from './ui';
 
 interface Sent { email: string; until: number }
 /** Email, then a six-digit code, without leaving the page. Survives a reload while the person checks their inbox. */
@@ -57,6 +57,20 @@ export function EmailCode({ onDone }: { onDone: (teams: { pid: string; name: str
       </div>
     </form>
   );
+}
+
+/** Asks for a fresh code before a step that can't be undone, then carries on with it. */
+export function ConfirmCode({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
+  const [email, setEmail] = useState(''), [code, setCode] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const asked = useRef(false);
+  const ask = async () => { setError(''); try { setEmail((await api('auth/confirm-code', {})).email); } catch (e) { setError(words(e)); } };
+  useEffect(() => { if (!asked.current) { asked.current = true; void ask(); } }, []);
+  return <Dialog title="רק לוודא שזה באמת אתם" onClose={onClose}>
+    <p role="status">{email ? <>שלחנו קוד אל <strong className="wrap" dir="ltr">{email}</strong>.</> : 'נשתמש בקוד מהמייל, כמו בהתחברות.'} כך אף אחד לא יכול לעשות את זה מטלפון שנשאר פתוח.</p>
+    <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); setError(''); try { await api('auth/confirm', { code }); onDone(); } catch (x) { setError(words(x)); } setBusy(false); }}>
+      <label className="field">קוד בן שש ספרות<input className="code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} /></label>
+      {error && <Notice kind="error">{error}</Notice>}
+      <button className="btn" disabled={busy || code.length !== 6}>המשך</button><button type="button" className="btn quiet" disabled={busy} onClick={ask}>שלחו קוד חדש</button></form></Dialog>;
 }
 
 export function NameFields({ name, setName, visible, setVisible }: { name: string; setName: (v: string) => void; visible: boolean; setVisible: (v: boolean) => void }) {

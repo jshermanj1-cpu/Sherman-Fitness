@@ -9,14 +9,16 @@ import type { TodayView } from '@/lib/views';
 import { api, ApiError, OfflineError, words } from './api';
 import { JoinFlow } from './Join';
 import { Picture } from './Picture';
+import { mergeWork, type Merged } from './merge';
 import { dropOld, newKey, readWork, writeWork, type Timer, type Work } from './store';
-import { Copy, Dialog, LEVELS, Nav, Notice, ReportProblem, days, exercises, workouts, zoneName } from './ui';
+import { Copy, Dialog, Nav, Notice, ReportProblem, days, exercises, exercisesDone, exercisesLeft, workouts, workoutsLeft, zoneName } from './ui';
 
 type Level = 1 | 2 | 3;
 const SETUP = { floor: 'מקום על הרצפה', wall: 'קיר פנוי', chair: 'כיסא יציב', counter: 'משטח מטבח יציב' };
 const fresh = (v: TodayView, level: Level): Work => {
   const list = v.challenge.snapshot?.levels[level - 1] ?? [], prefer = v.member?.prefer ?? null;
-  return { version: v.challenge.version, level, started: false, checks: list.map(() => false), subs: resolveLevel(list, prefer).subs, timers: {}, finished: false, prefer };
+  const checks = list.map(() => false), subs = resolveLevel(list, prefer).subs;
+  return { version: v.challenge.version, level, started: false, checks, subs, timers: {}, finished: false, prefer, revision: v.member?.result.revision ?? 0, base: { level, checks, subs } };
 };
 const chosen = (item: Item, sub: string | null): Move => [...item.alternatives, ...(item.others ?? [])].find((a) => a.exerciseId === sub) ?? item;
 const needs = (moves: Move[], prefer: Prefer) => [...new Set(moves.flatMap((m) => variant(m, prefer).setup))].map((s) => SETUP[s]);
@@ -26,15 +28,18 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
   const router = useRouter();
   const [view, setView] = useState(initial), [work, setWorkState] = useState<Work>(() => fresh(initial, initial.member?.level ?? 1));
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false), [say, setSay] = useState<{ kind: 'info' | 'error' | 'good'; text: string } | null>(message ? { kind: 'info', text: message } : null);
-  const [dialog, setDialog] = useState<null | 'join' | 'rest' | 'undo' | 'share' | 'zone' | { level: Level } | { swap: number }>(null);
-  const [later, setLater] = useState(false);
+  const [dialog, setDialog] = useState<null | 'join' | 'stop' | 'rest' | 'undo' | 'share' | 'zone' | { level: Level } | { swap: number } | { clash: NonNullable<Merged['clash']> }>(null);
+  const [later, setLater] = useState(false), [stored, setStored] = useState(true);
   const doneRef = useRef<HTMLHeadingElement>(null), workRef = useRef<HTMLHeadingElement>(null);
   const { team, day, challenge, member } = view, pid = team.pid, who = member?.id ?? 'guest', items = challenge.snapshot?.levels[work.level - 1] ?? [];
   const state = member?.result.state ?? 'none';
   const skew = useMemo(() => new Date(view.now).getTime() - Date.now(), [view]);
 
-  const setWork = useCallback((w: Work) => { setWorkState(w); writeWork(who, pid, day, w); }, [who, pid, day]);
-  const fromSaved = useCallback((v: TodayView, level: Level, saved: SavedItem[]): Work => ({ ...fresh(v, level), started: true, checks: saved.map((i) => !!i.done), subs: saved.map((i) => i.alt) }), []);
+  const setWork = useCallback((w: Work) => { setWorkState(w); setStored(writeWork(who, pid, day, w)); }, [who, pid, day]);
+  const fromSaved = useCallback((v: TodayView, level: Level, saved: SavedItem[]): Work => {
+    const checks = saved.map((i) => !!i.done), subs = saved.map((i) => i.alt);
+    return { ...fresh(v, level), started: true, checks, subs, base: { level, checks, subs } };
+  }, []);
 
   const submit = useCallback(async (v: TodayView, w: Work) => {
     const m = v.member!, moves = v.challenge.snapshot!.levels[w.level - 1], me = m.id;
@@ -42,7 +47,7 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
     const sending = { ...w, key: w.key ?? newKey(), finished: false, saveOnJoin: false, unsaved: true };
     keep(sending); setBusy(true); setSay(null);
     try {
-      const r = await api(`t/${v.team.pid}/finish`, { day: v.day, version: w.version, level: w.level, revision: m.result.revision, key: sending.key, items: moves.map((i, n) => ({ exerciseId: i.exerciseId, alt: w.subs[n], done: w.checks[n] })) });
+      const r = await api(`t/${v.team.pid}/finish`, { day: v.day, version: w.version, level: w.level, revision: w.revision ?? m.result.revision, key: sending.key, items: moves.map((i, n) => ({ exerciseId: i.exerciseId, alt: w.subs[n], done: w.checks[n] })) });
       keep({ ...sending, unsaved: false, key: undefined });
       setView({ ...v, member: { ...m, level: w.level, ...r } });
       setTimeout(() => doneRef.current?.focus(), 50);
@@ -67,11 +72,13 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       writeWork('guest', p, v.day, null);
       if (g?.started && r.state !== 'complete' && (!w?.started || g.finished)) {
         w = g; writeWork(me, p, v.day, w);
-        if (g.finished && g.saveOnJoin && r.state !== 'rest') { setView(v); setWorkState(w); setReady(true); void submit(v, w); return; }
+        // Finished here and asked to save: that is a decision about the whole workout, so it builds on whatever was saved.
+        if (g.finished && g.saveOnJoin && r.state !== 'rest') { w = { ...g, revision: r.revision }; setView(v); setWorkState(w); setReady(true); void submit(v, w); return; }
         w = { ...g, finished: false };
       }
       if (r.state === 'complete' || r.state === 'rest') w = null;
-      else if (!w && r.level && r.items.length) w = fromSaved(v, r.level, r.items);
+      else if (w) { const m = mergeWork(w, r); w = m.work; if (m.clash) setDialog({ clash: m.clash }); }
+      else if (r.level && r.items.some((i) => i.done)) w = fromSaved(v, r.level, r.items);
     }
     // A preference changed since this list was made applies until the workout starts.
     if (w && v.member && !w.started && (w.prefer ?? null) !== v.member.prefer) w = fresh(v, w.level);
@@ -109,30 +116,39 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
     if (member) return void submit(view, work);
     setWork({ ...work, finished: true }); setLater(false); setTimeout(() => doneRef.current?.focus(), 50);
   };
+  /** Changing level is a change like any other, so it keeps what the list was compared with. */
+  const relevel = (level: Level): Work => ({ ...fresh(view, level), started: true, revision: work.revision, base: work.base });
   const act = async (path: 'rest' | 'undo' | 'partial', body: object, after: (r: any) => void) => {
     setBusy(true); setSay(null);
-    try { const r = await api(`t/${pid}/${path}`, { day, revision: member!.result.revision, key: newKey(), ...body }); setView({ ...view, member: { ...member!, ...r } }); after(r); } catch (e) { setSay({ kind: 'error', text: words(e) }); if (e instanceof ApiError) await reload(false); }
+    try { const r = await api(`t/${pid}/${path}`, { day, revision: member!.result.revision, key: newKey(), ...body }); setView({ ...view, member: { ...member!, ...r } }); after(r); } catch (e) { setDialog(null); setSay({ kind: 'error', text: words(e) }); if (e instanceof ApiError) await reload(false); setBusy(false); return; }
     setBusy(false); setDialog(null);
   };
   const joined = () => { setDialog(null); if (invite) router.replace(`/t/${pid}`); else void reload(false); };
   const askJoin = (save: boolean) => { if (save) setWork({ ...work, saveOnJoin: true }); setDialog('join'); };
 
   const left = work.checks.filter((c) => !c).length, next = work.checks.indexOf(false);
+  const change = (w: Work) => { if (say?.kind === 'good') setSay(null); setWork(w); };
+  const body = () => ({ revision: work.revision ?? member!.result.revision, version: work.version, level: work.level, items: items.map((i, n) => ({ exerciseId: i.exerciseId, alt: work.subs[n], done: work.checks[n] })) });
+  const resume = (r: any) => (r.result.items.some((i: SavedItem) => i.done) ? setWork(fromSaved({ ...view, member: { ...member!, ...r } }, r.result.level, r.result.items)) : setWork(fresh({ ...view, member: { ...member!, ...r } }, member!.level)));
   const goal = member?.goal, totals = member?.totals, complete = state === 'complete', guestDone = !member && work.finished;
   const active = challenge.state === 'active' && !complete && !guestDone && state !== 'rest';
+  const restNote = !member ? '' : member.weeklyRest ? 'היום יום המנוחה הקבוע שלך, אז הרצף נשמר.' : totals!.streak > 0 ? `הרצף שלך (${days(totals!.streak)}) ייקטע כשהיום ייסגר.` : '';
   const closing = new Date(view.resetsAt).getTime() - (Date.now() + skew) < 20 * 60_000;
   const prefer = member?.prefer ?? null, suited = resolveLevel(items, prefer);
   const need = needs(items.map((i, n) => chosen(i, work.subs[n])), prefer);
   const from = member?.cheers, cheers = from && (from.names.length ? `קיבלת 👏 מ: ${list([...from.names, ...(from.more ? [`עוד ${from.more}`] : [])])}` : from.more ? `קיבלת ${from.more} 👏` : '');
-  const goalLine = goal && (goal.target === null ? `${workouts(goal.done)} של הקבוצה עד עכשיו. היעד הראשון ייקבע הלילה.` : goal.done >= goal.target ? `הגעתם ליעד! ${workouts(goal.done)} השבוע (היעד: ${goal.target}).` : `${goal.done} מתוך ${goal.target} אימונים השבוע`);
+  const toGo = goal?.target ? goal.target - goal.done : null, crossed = toGo !== null && toGo <= 0;
+  const goalLine = goal && (toGo === null ? `השלמנו יחד ${workouts(goal.done)} עד עכשיו. היעד הראשון ייקבע הלילה.` : crossed ? `הגענו ליעד! השבוע השלמנו יחד ${workouts(goal.done)}.` : `השבוע השלמנו יחד ${goal.done} מתוך ${goal.target} אימונים`);
+  // Someone holding an invitation is asked to join first; trying without signing up stays one tap away.
+  const inviting = !!invite && !member && !work.started, nearby = active && work.started;
 
   return (<>
     <main className={member ? 'page with-nav' : 'page'}>
       <header className="top">
         <button type="button" className="team-day" onClick={() => setDialog('zone')} aria-haspopup="dialog"><strong><bdi>{team.name}</bdi></strong><span>{view.dayLabel}</span></button>
-        {!member && <button type="button" className="btn quiet small" onClick={() => askJoin(false)}>{invite ? 'הצטרפות' : 'התחברות'}</button>}
+        {!member && work.started && !work.finished && <button type="button" className="btn quiet small" onClick={() => askJoin(false)}>{invite ? 'הצטרפות' : 'התחברות'}</button>}
       </header>
-      {say && <Notice kind={say.kind}>{say.text}</Notice>}
+      {say && !nearby && <Notice kind={say.kind}>{say.text}</Notice>}
       {challenge.preview && <p className="preview">גרסת ניסיון. האימונים עדיין לא נבדקו על ידי איש או אשת מקצוע בתחום הכושר.</p>}
 
       {challenge.state !== 'active' && !complete && <section className="card"><h1>יום מנוחה לכולם</h1><p>אין אימון היום. הרצפים מושהים, כך שאף אחד לא מאבד את שלו. אימון חדש מחכה מחר.</p></section>}
@@ -140,60 +156,64 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       {complete && <section className="card done">
         {member!.milestone && <Confetti />}
         <p className="tick" aria-hidden="true">✓</p>
-        <h1 ref={doneRef} tabIndex={-1}>סיימת להיום, <bdi>{member!.nickname}</bdi>.</h1>
+        <h1 ref={doneRef} tabIndex={-1}>כל הכבוד, <bdi>{member!.nickname}</bdi>!</h1>
         {member!.milestone && <p className="party">{party(member!.milestone)}</p>}
         {cheers && <p className="cheered">{cheers}</p>}
         {member!.milestone?.kind !== 'first' && <p className="big">{totals!.week === 1 ? 'זה האימון הראשון שלך השבוע.' : `כבר ${workouts(totals!.week)} השבוע.`}</p>}
-        <p>{goal!.target === null ? goalLine : goal!.done >= goal!.target ? <><strong className="gold">הגעתם ליעד!</strong> הקבוצה השלימה {workouts(goal!.done)} השבוע.</> : `הקבוצה ב-${goal!.done} מתוך ${goal!.target}.`}</p>
-        <Link className="btn" href={`/t/${pid}/team`}>לקבוצה</Link>
-        <button type="button" className="btn second" onClick={() => setDialog('share')}>שיתוף התוצאה שלי</button>
+        <p>{crossed ? <><strong className="gold">הגענו ליעד יחד!</strong> השבוע השלמנו {workouts(goal!.done)}.</> : toGo !== null && toGo <= 3 ? <strong>{toGo === 1 ? 'עוד אימון אחד' : `עוד ${workouts(toGo)}`} ונגיע ליעד השבועי.</strong> : <>הוספת אימון לקבוצה. {goalLine}{toGo !== null && '.'}</>}</p>
+        {crossed && <button type="button" className="btn" onClick={() => setDialog('share')}>לשתף את ההישג</button>}
+        <Link className={crossed ? 'btn second' : 'btn'} href={`/t/${pid}/team`}>{toGo === null ? 'לראות איפה אנחנו עומדים' : 'לראות את ההתקדמות של הקבוצה'}</Link>
+        {!crossed && <button type="button" className="btn second" onClick={() => setDialog('share')}>שיתוף התוצאה שלי</button>}
         <button type="button" className="btn quiet" onClick={() => setDialog('undo')}>ביטול הסימון</button>
       </section>}
 
       {guestDone && <section className="card done">
         <p className="tick" aria-hidden="true">✓</p>
-        <h1 ref={doneRef} tabIndex={-1}>האימון הושלם בטלפון הזה.</h1>
-        {later ? <p>הוא נשמר בטלפון הזה עד סוף היום. עד אז עוד אפשר להוסיף אותו לקבוצה.</p> : <p>{invite ? 'הצטרפו כדי להוסיף אותו לקבוצה.' : 'כבר בקבוצה? התחברו כדי להוסיף אותו. חדשים כאן? בקשו קישור הצטרפות ממי שמנהל את הקבוצה.'}</p>}
-        <button type="button" className={later ? 'btn second' : 'btn'} onClick={() => askJoin(true)}>{invite ? 'שמירת האימון שלי' : 'התחברות ושמירה'}</button>
+        <h1 ref={doneRef} tabIndex={-1}>{invite ? 'כל הכבוד, סיימת!' : 'האימון של היום הושלם!'}</h1>
+        <p><strong>האימון עדיין לא נספר לקבוצה.</strong> {invite ? 'אפשר להצטרף עד סוף היום ולשמור אותו.' : 'כבר בקבוצה? אפשר להתחבר ולשמור. להצטרפות חדשה צריך קישור ממי שמנהל את הקבוצה.'}</p>
+        {!stored ? <Notice kind="error">הדפדפן הזה לא שומר את הסימונים. השאירו את הדף פתוח עד שתשמרו.</Notice> : later && <p>הסימונים שמורים במכשיר הזה עד סוף היום.</p>}
+        <button type="button" className={later ? 'btn second' : 'btn'} onClick={() => askJoin(true)}>{invite ? 'להצטרף ולשמור את האימון' : 'להתחבר ולשמור'}</button>
         {!later && <button type="button" className="btn quiet" onClick={() => setLater(true)}>אולי אחר כך</button>}
         <button type="button" className="btn quiet" onClick={() => setWork({ ...work, finished: false })}>חזרה לרשימה</button>
       </section>}
 
       {state === 'rest' && challenge.state === 'active' && <section className="card">
         <h1>יום המנוחה נשמר</h1><p>תיהנו. אם תשנו את דעתכם, האימון מחכה כאן עד סוף היום.</p>
-        <button type="button" className="btn second" disabled={busy} onClick={() => act('undo', {}, () => setWorkState(fresh(view, member!.level)))}>בכל זאת לעשות את האימון</button>
+        <button type="button" className="btn second" disabled={busy} onClick={() => act('undo', {}, resume)}>{member!.result.items.some((i) => i.done) ? 'להמשיך מאיפה שעצרתי' : 'בכל זאת לעשות את האימון'}</button>
       </section>}
 
       {active && <>
-        <h1 ref={workRef} tabIndex={-1}>{challenge.snapshot!.title}</h1>
+        <h1 ref={workRef} tabIndex={-1}>{inviting ? `היום מתחילים עם ${chosen(items[0], work.subs[0]).text}` : challenge.snapshot!.title}</h1>
+        {inviting && <p>בוחרים רמה אחת. כל רמה נחשבת אימון אחד לקבוצה.</p>}
+        {goalLine && !work.started && <Link className="goal-link" href={`/t/${pid}/team`}><span>{goalLine}</span><span aria-hidden="true">‹</span></Link>}
         <p className="muted">סבב אחד · {need.length ? `צריך ${list(need)}` : 'בלי ציוד'}</p>
         {member?.weeklyRest && !work.started && <Notice>היום יום המנוחה הקבוע שלך. הרצף נשמר גם בלי אימון, ואם בא לך להתאמן, זה ייספר.</Notice>}
         <fieldset className="levels"><legend className="sr">בחירת רמה</legend>
-          {([1, 2, 3] as const).map((l) => <label key={l}><input type="radio" name="level" checked={work.level === l} disabled={!ready} onChange={() => pickLevel(l)} /><span><b>רמה {l}</b><small>{LEVELS[l]}</small></span></label>)}
+          {([1, 2, 3] as const).map((l) => <label key={l}><input type="radio" name="level" checked={work.level === l} disabled={!ready} onChange={() => pickLevel(l)} /><span><b>רמה {l}</b><small>{exercises(challenge.snapshot!.levels[l - 1].length)}</small></span></label>)}
         </fieldset>
-        {work.started && <p className="count" role="status">הושלמו {work.checks.length - left} מתוך {work.checks.length}</p>}
+        {work.started && <div className="progress"><p role="status">{left ? exercisesLeft(left) : 'כל התרגילים בוצעו'}</p><span aria-hidden="true">{work.checks.map((c, n) => <i key={n} className={c ? 'on' : ''} />)}</span></div>}
         {suited.missing.length > 0 && <Notice>{suited.missing.length === items.length ? 'לאימון הזה' : 'לחלק מהתרגילים כאן'} אין היום אפשרות {prefer === 'seated' ? 'בישיבה' : 'בלי רצפה'}. אפשר לבחור רמה אחרת, להחליף תרגיל בעצמכם או לנוח היום. מה שסימנתם נשמר.</Notice>}
         <ol className="moves" aria-label={`התרגילים ברמה ${work.level}`}>
           {items.map((item, n) => <MoveRow key={`${work.level}-${item.exerciseId}`} item={item} prefer={prefer} sub={work.subs[n]} auto={work.subs[n] === suited.subs[n]} started={work.started} done={work.checks[n]} next={work.started && n === next} timer={work.timers[n]}
-            onTimer={(t) => setWork({ ...work, timers: { ...work.timers, [n]: t } })} onSwap={() => setDialog({ swap: n })}
-            onCheck={() => setWork({ ...work, checks: work.checks.map((c, i) => (i === n ? !c : c)) })} />)}
+            onTimer={(t) => change({ ...work, timers: { ...work.timers, [n]: t } })} onSwap={() => setDialog({ swap: n })}
+            onCheck={() => change({ ...work, checks: work.checks.map((c, i) => (i === n ? !c : c)) })} />)}
         </ol>
         {closing && <Notice>האימון של היום נסגר בקרוב. סיימו לפני סוף היום כדי שייספר.</Notice>}
         {work.unsaved && !busy && <Notice kind="error">עדיין לא נשמר. התחברו לאינטרנט ולחצו על ”ניסיון חוזר“.</Notice>}
-        <div className={work.started && left ? "" : "action"}>
-          {!work.started ? <button type="button" className="btn" disabled={!ready} onClick={start}>מתחילים</button>
-            : left ? <p className="left">נשארו עוד {exercises(left)}</p>
-            : <button type="button" className="btn" disabled={busy} onClick={finish}>{busy ? 'שומרים…' : work.unsaved ? 'ניסיון חוזר' : 'סיימתי'}</button>}
-        </div>
-        {member && work.started && left > 0 && <button type="button" className="btn second" disabled={busy} onClick={() => act('partial', { version: work.version, level: work.level, items: items.map((i, n) => ({ exerciseId: i.exerciseId, alt: work.subs[n], done: work.checks[n] })) }, () => setSay({ kind: 'good', text: 'נשמר להמשך היום. זה ייספר כשתסיימו.' }))}>לשמור ולסיים אחר כך</button>}
-        {!member && !work.started && <button type="button" className="btn second" onClick={() => askJoin(false)}>{invite ? 'הצטרפות ושמירת ההתקדמות' : 'התחברות'}</button>}
-        {!member && !invite && !work.started && <p className="muted center">חדשים כאן? נסו את האימון עכשיו, ובקשו קישור הצטרפות ממי שמנהל את הקבוצה כדי לשמור אותו.</p>}
+        {say && nearby && <Notice kind={say.kind}>{say.text}</Notice>}
+        {!stored && work.started && !member && <Notice>הדפדפן הזה לא שומר את הסימונים. השאירו את הדף פתוח עד שתסיימו.</Notice>}
+        {(!work.started || !left) && <div className="action">
+          {inviting ? <><button type="button" className="btn" disabled={!ready} onClick={() => askJoin(false)}>להצטרף ולשמור התקדמות</button><button type="button" className="btn quiet" disabled={!ready} onClick={start}>לנסות קודם בלי הרשמה</button></>
+            : !work.started ? <button type="button" className="btn" disabled={!ready} onClick={start}>מתחילים</button>
+            : <button type="button" className="btn" disabled={busy} onClick={finish}>{busy ? 'שומרים…' : work.unsaved ? 'ניסיון חוזר' : 'סיימתי את האימון'}</button>}
+        </div>}
+        {member && work.started && <button type="button" className="btn quiet" disabled={busy} onClick={() => setDialog('stop')}>לעצור להיום</button>}
+        {!member && !invite && !work.started && <><button type="button" className="btn second" onClick={() => askJoin(false)}>התחברות</button><p className="muted center">חדשים כאן? אפשר לנסות את האימון עכשיו בלי להירשם. כדי שהוא ייספר לקבוצה, בקשו קישור הצטרפות ממי שמנהל אותה.</p></>}
         {member && !work.started && <button type="button" className="btn second" onClick={() => setDialog('rest')}>יום מנוחה</button>}
         <p className="care">התקדמו בקצב שלכם. אם כואב, עוצרים. מותר גם לנוח היום.</p>
         <WarmUp />
       </>}
-      {member && !complete && goalLine && <Link className="goal-link" href={`/t/${pid}/team`}><span>{goalLine}</span><span aria-hidden="true">‹</span></Link>}
-      {member && totals && totals.week === 0 && totals.all > 0 && totals.streak === 0 && active && !work.started && <p className="muted center">טוב שחזרת. בחרו רמה להיום.</p>}
+      {member && totals && totals.week === 0 && totals.all > 0 && totals.streak === 0 && active && !work.started && <p className="muted center">טוב שחזרת! מה מתאים לך היום?</p>}
       <ReportProblem page="האימון של היום" />
     </main>
     {member && <Nav pid={pid} on="today" />}
@@ -202,16 +222,26 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       <p>אימון חדש נפתח בחצות לפי <strong>{zoneName(team.zone)}</strong>, השעון של הקבוצה.</p>
       <p>בטלפון הזה זה יוצא <strong>{new Date(view.resetsAt).toLocaleString('he-IL', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}</strong>.</p></Dialog>}
     {dialog === 'join' && <Dialog title={invite ? `הצטרפות אל ${team.name}` : 'התחברות'} onClose={() => setDialog(null)}><JoinFlow invite={invite} signedIn={view.signedIn} pid={pid} onDone={joined} /></Dialog>}
+    {dialog === 'stop' && <Dialog title="לעצור להיום" onClose={() => setDialog(null)}>
+      <p>{left < work.checks.length ? 'מה שסימנתם נשמר בשתי האפשרויות, ואפשר לחזור אליו עד חצות.' : 'אפשר לחזור לאימון עד חצות.'} האימון ייספר רק אחרי שתסיימו אותו.</p>{restNote && <p>יום מנוחה: {restNote}</p>}
+      <button type="button" className="btn" disabled={busy} onClick={() => act('partial', body(), (r) => { setWork({ ...work, revision: r.result.revision, base: { level: work.level, checks: work.checks, subs: work.subs } }); setSay({ kind: 'good', text: 'נשמר להמשך היום. האימון ייספר כשתסיימו אותו.' }); })}>לשמור להמשך היום</button>
+      <button type="button" className="btn second" disabled={busy} onClick={() => act('rest', body(), () => {})}>לסמן יום מנוחה</button></Dialog>}
     {dialog === 'rest' && <Dialog title="לקחת יום מנוחה?" onClose={() => setDialog(null)}>
-      <p>יום מנוחה לא מוסיף אימון לתוצאה. {member!.weeklyRest ? 'היום יום המנוחה הקבוע שלך, אז הרצף נשמר.' : totals!.streak > 0 ? `הרצף שלך (${days(totals!.streak)}) ייקטע כשהיום ייסגר.` : 'אין לך כרגע רצף להפסיד.'}</p><p>אפשר לשנות את דעתכם עד סוף היום.</p>
+      <p>היום נחים. אפשר לחזור לאימון עד חצות.</p>{restNote && <p>{restNote}</p>}
       <button type="button" className="btn" disabled={busy} onClick={() => act('rest', {}, () => {})}>נחים היום</button><button type="button" className="btn second" onClick={() => setDialog(null)}>משאירים את האימון</button></Dialog>}
-    {dialog === 'undo' && <Dialog title="לבטל את האימון של היום?" onClose={() => setDialog(null)}>
+    {dialog === 'undo' && <Dialog title="להסיר את האימון מהספירה?" onClose={() => setDialog(null)}>
       <p>הוא יירד מהספירה שלך ושל הקבוצה. הרשימה תחזור, ואפשר לסיים שוב היום.</p>
-      <button type="button" className="btn" disabled={busy} onClick={() => act('undo', {}, (r) => setWork(fromSaved(view, r.result.level, r.result.items)))}>לבטל</button><button type="button" className="btn second" onClick={() => setDialog(null)}>להשאיר</button></Dialog>}
-    {dialog === 'share' && <ShareResult text={`סיימתי את האתגר של היום עם ${team.name}. ${totals!.week === 1 ? 'האימון הראשון שלי השבוע!' : `כבר ${workouts(totals!.week)} השבוע!`}`} onClose={() => setDialog(null)} />}
+      <button type="button" className="btn" onClick={() => setDialog(null)}>להשאיר את האימון</button><button type="button" className="btn second" disabled={busy} onClick={() => act('undo', {}, resume)}>להסיר מהספירה</button></Dialog>}
+    {dialog === 'share' && <ShareResult title={crossed ? 'לשתף את ההישג' : 'שיתוף התוצאה שלי'} text={crossed ? `הגענו ליעד יחד! השבוע השלמנו ${workouts(goal!.done)} ב${team.name} 🎉` : `סיימתי את האתגר של היום עם ${team.name}. ${totals!.week === 1 ? 'האימון הראשון שלי השבוע!' : `כבר ${workouts(totals!.week)} השבוע!`}`} onClose={() => setDialog(null)} />}
     {dialog && typeof dialog === 'object' && 'level' in dialog && <Dialog title={`לעבור לרמה ${dialog.level}?`} onClose={() => setDialog(null)}>
       <ul className="preview-list">{challenge.snapshot!.levels[dialog.level - 1].map((i, n, l) => <li key={i.exerciseId}>{chosen(i, resolveLevel(l, prefer).subs[n]).text}</li>)}</ul><p>הרשימה תתחיל מההתחלה.</p>
-      <button type="button" className="btn" onClick={() => { setWork({ ...fresh(view, dialog.level), started: true }); setDialog(null); }}>לעבור לרמה {dialog.level}</button><button type="button" className="btn second" onClick={() => setDialog(null)}>להישאר ברמה {work.level}</button></Dialog>}
+      <button type="button" className="btn" onClick={() => { setWork(relevel(dialog.level)); setDialog(null); }}>לעבור לרמה {dialog.level}</button><button type="button" className="btn second" onClick={() => setDialog(null)}>להישאר ברמה {work.level}</button></Dialog>}
+    {dialog && typeof dialog === 'object' && 'clash' in dialog && <Dialog title="האימון השתנה בשני מכשירים" onClose={() => setDialog(null)}>
+      <p>סימנתם דברים שונים כאן ובמכשיר אחר. מה להשאיר?</p>
+      {([['mine', 'מה שסימנתי כאן', 'btn'], ['theirs', 'מה שבמכשיר השני', 'btn second']] as const).map(([k, label, look]) => { const w = dialog.clash[k], l = challenge.snapshot!.levels[w.level - 1]; return <section key={k} className="card">
+        <p><strong>רמה {w.level}.</strong> {exercisesDone(w.checks.filter(Boolean).length, w.checks.length)}</p>
+        <ul className="rows">{l.map((i, n) => <li key={i.exerciseId}>{chosen(i, w.subs[n]).text} <span className={w.checks[n] ? 'ok' : 'muted'}>{w.checks[n] ? '✓ בוצע' : 'עוד לא'}</span></li>)}</ul>
+        <button type="button" className={look} onClick={() => { setWork(w); setSay(null); setDialog(null); }}>{label}</button></section>; })}</Dialog>}
     {dialog && typeof dialog === 'object' && 'swap' in dialog && <Swap item={items[dialog.swap]} prefer={prefer} current={work.subs[dialog.swap]} onClose={() => setDialog(null)} onPick={(sub) => {
       const n = dialog.swap, { [n]: _, ...timers } = work.timers;
       if (sub !== work.subs[n]) setWork({ ...work, subs: work.subs.map((s, i) => (i === n ? sub : s)), checks: work.checks.map((c, i) => (i === n ? false : c)), timers });
@@ -226,21 +256,24 @@ const Confetti = () => <span className="confetti" aria-hidden="true">{Array.from
 
 function MoveRow({ item, sub, auto, prefer, started, done, next, timer, onTimer, onSwap, onCheck }: { item: Item; sub: string | null; auto: boolean; prefer: Prefer; started: boolean; done: boolean; next: boolean; timer?: Timer; onTimer: (t: Timer) => void; onSwap: () => void; onCheck: () => void }) {
   const [open, setOpen] = useState(false), move = chosen(item, sub), way = variant(move, prefer);
+  // The button keeps its place in the page when a row folds, so keyboard focus stays on it.
   return (
     <li className={`move${done ? ' is-done' : ''}${next ? ' is-next' : ''}`}>
       {next && <p className="next">הבא בתור</p>}
-      <h2>{move.text}</h2>
-      <Picture move={move} seated={way.seated} />
-      {!fits(move, prefer) && <p className="needs unfit">{auto ? 'לא מתאים להעדפה שלך, ואין לו תחליף מתאים היום.' : 'בחירה שלך. היא לא לפי ההעדפה ששמרת.'}</p>}
-      {sub && <p className="muted">{auto && prefer && 'הוחלף לפי ההעדפה שלך. '}במקום: {item.text}. נחשב אותו דבר.</p>}
-      {way.setup.length > 0 && <p className="needs">צריך {list(needs([move], prefer))}</p>}
-      {started && move.counting === 'seconds' && <Countdown seconds={move.target} timer={timer ?? { elapsed: 0, since: null }} onChange={onTimer} />}
-      <div className="row">
-        <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>איך עושים<span className="sr">: {move.text}</span></button>
+      <h2>{done && <span className="ok"><span aria-hidden="true">✓</span> בוצע</span>}{move.text}</h2>
+      {!done && <>
+        <Picture move={move} seated={way.seated} />
+        {!fits(move, prefer) && <p className="needs unfit">{auto ? 'לא מתאים להעדפה שלך, ואין לו תחליף מתאים היום.' : 'בחירה שלך. היא לא לפי ההעדפה ששמרת.'}</p>}
+        {sub && <p className="muted">{auto && prefer && 'הוחלף לפי ההעדפה שלך. '}במקום: {item.text}</p>}
+        {way.setup.length > 0 && <p className="needs">צריך {list(needs([move], prefer))}</p>}
+        {started && move.counting === 'seconds' && <Countdown seconds={move.target} timer={timer ?? { elapsed: 0, since: null }} onChange={onTimer} />}
+      </>}
+      {started && <button key="mark" type="button" className={`btn mark${done ? ' quiet' : next ? '' : ' second'}`} onClick={onCheck}>{done ? 'ביטול סימון' : 'סיימתי את התרגיל'}<span className="sr">: {move.text}</span></button>}
+      {!done && <><div className="row">
+        <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>איך עושים?<span className="sr"> {move.text}</span></button>
         <button type="button" className="btn quiet" onClick={onSwap}>החלפת תרגיל<span className="sr">: {item.text}</span></button>
       </div>
-      {open && <HowTo move={move} />}
-      {started && <button type="button" className={`btn mark${done ? ' on' : ''}`} aria-pressed={done} onClick={onCheck}>{done ? '✓ בוצע' : 'סימון כבוצע'}<span className="sr">: {move.text}</span></button>}
+      {open && <HowTo move={move} />}</>}
     </li>
   );
 }
@@ -279,7 +312,7 @@ function Countdown({ seconds, timer, onChange }: { seconds: number; timer: Timer
 export const WarmUp = () => (
   <details className="warm"><summary>חימום קצר</summary><ol><li>צעדו במקום, או בישיבה, במשך דקה בערך.</li><li>גלגלו את הכתפיים לאט כמה פעמים.</li><li>סובבו לאט כל קרסול כמה פעמים.</li><li>קחו כמה נשימות רגועות והתחילו.</li></ol><p>לא בטוחים שזה מתאים לכם? התייעצו קודם עם איש או אשת מקצוע בתחום הבריאות.</p></details>
 );
-function ShareResult({ text, onClose }: { text: string; onClose: () => void }) {
-  return <Dialog title="שיתוף התוצאה שלי" onClose={onClose}><p>זה בדיוק מה שישותף:</p><blockquote>{text}</blockquote>
+function ShareResult({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
+  return <Dialog title={title} onClose={onClose}><p>זה בדיוק מה שישותף:</p><blockquote>{text}</blockquote>
     <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">פתיחת WhatsApp</a><Copy text={text} label="העתקת ההודעה" /></Dialog>;
 }

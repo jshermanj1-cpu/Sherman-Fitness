@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@/lib/db';
 import { LIBRARY } from '@/lib/library';
@@ -93,6 +94,28 @@ it('finds seated exercises in a workout saved before preferences existed', async
   expect((await captain.post(`t/${pid}/finish`, body)).data.totals.all).toBe(1);
 });
 
+it('finds different seated exercises in the workouts that really ran before the upgrade, and leaves reviewed ones alone', async () => {
+  at('2027-03-09T09:00:00Z'); const { captain, pid } = await newTeam(); await me(captain, pid, { prefer: 'seated' }); await today(captain, pid);
+  const old = JSON.parse(readFileSync('tests/fixtures/pre-upgrade.json', 'utf8')) as Record<string, { title: string; levels: any[][] }>;
+  const store = (snapshot: object, preview: boolean) => db.query('update daily_challenges set snapshot=$1, preview=$2 where team_id=(select id from teams where public_id=$3)', [JSON.stringify(snapshot), preview, pid]);
+  expect(Object.keys(old).sort()).toEqual(['bridge-builder', 'core-control', 'side-to-side']);
+  for (const [id, snapshot] of Object.entries(old)) {
+    await store(snapshot, true);
+    const levels = (await today(captain, pid)).challenge.snapshot.levels;
+    levels.forEach((l: any[], n: number) => {
+      const { subs, missing } = resolveLevel(l, 'seated'), ids = l.map((i, k) => subs[k] ?? i.exerciseId);
+      expect(missing).toEqual([]); expect(new Set(ids).size, `${id} ${n + 1}: ${ids}`).toBe(ids.length);
+      l.forEach((i, k) => expect(i.others.map((m: any) => m.exerciseId)).toEqual(expect.arrayContaining(snapshot.levels[n][k].others.map((m: any) => m.exerciseId)))); // earlier picks stay valid
+    });
+  }
+  // Checks saved against the old list survive, including a choice that only the old list offered first.
+  const body = await captain.finishBody(pid, 3), alt = old['side-to-side'].levels[2][0].others[0].exerciseId; await store(old['side-to-side'], true);
+  const items = old['side-to-side'].levels[2].map((i, n) => ({ exerciseId: i.exerciseId, alt: n ? null : alt, done: n < 2 }));
+  expect((await captain.post(`t/${pid}/partial`, { ...body, items })).status).toBe(200);
+  expect((await today(captain, pid)).member.result.items).toMatchObject([{ alt, done: true }, { done: true }, { done: false }]);
+  await store(old['core-control'], false); expect((await today(captain, pid)).challenge.snapshot).toEqual(old['core-control']);
+});
+
 it('remembers preferences and celebrations, also after leaving and coming back', async () => {
   at('2027-03-09T09:00:00Z'); const { invite, pid } = await newTeam(), ann = await join(invite, 'Ann');
   expect((await ann.finish(pid)).data.milestone).toEqual({ kind: 'first', all: 1 });
@@ -122,4 +145,14 @@ it('moves goals saved for Monday weeks to Sunday, once', async () => {
   expect((await db.query('select monday, target from weekly_goals where team_id=$1 order by monday', [id])).map((r) => [r.monday, r.target])).toEqual([['2027-03-07', 7], ['2027-03-14', 8]]);
   at('2027-03-16T09:00:00Z'); expect((await today(captain, pid)).member.goal.target).toBe(8);
   at('2027-03-22T09:00:00Z'); expect((await today(captain, pid)).member.goal.target).toBe(9);
+});
+
+it('shows today’s saved checks in the calendar, and takes down an unreviewed workout when review becomes required', async () => {
+  at('2027-03-09T09:00:00Z'); const { captain, pid } = await newTeam(), b = await captain.finishBody(pid, 2), day = async () => (await captain.get(`t/${pid}/progress`)).data.days[8];
+  expect(await day()).toMatchObject({ status: 'open', items: [] });
+  await captain.post(`t/${pid}/partial`, { ...b, items: b.items.map((i: any, n: number) => ({ ...i, done: n === 0 })) });
+  expect(await day()).toMatchObject({ status: 'started', items: [{ done: true }, { done: false }] }); expect((await today(captain, pid)).member.totals.all).toBe(0);
+  process.env.CONTENT_MODE = 'approved';
+  try { expect((await today(captain, pid)).challenge).toMatchObject({ state: 'withdrawn', snapshot: null }); } finally { process.env.CONTENT_MODE = 'preview'; }
+  at('2027-03-10T09:00:00Z'); expect((await day()).status).toBe('paused');
 });
