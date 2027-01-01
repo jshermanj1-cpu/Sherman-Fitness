@@ -2,7 +2,7 @@ export class ApiError extends Error {
   constructor(public code: string, message: string, public extra: Record<string, any>) { super(message); }
 }
 /** No answer from the server. The change may or may not have been saved. */
-export class OfflineError extends Error { constructor() { super('You seem to be offline. Reconnect and try again.'); } }
+export class OfflineError extends Error { constructor() { super('נראה שאין חיבור לאינטרנט. התחברו ונסו שוב.'); } }
 
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   let res: Response, data: any;
@@ -17,7 +17,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   if (!res.ok) { const { code, message, ...extra } = data.error; throw new ApiError(code, message, extra); }
   return data;
 }
-export const words = (e: unknown) => (e instanceof ApiError || e instanceof OfflineError ? e.message : 'Something went wrong. Please try again.');
+export const words = (e: unknown) => (e instanceof ApiError || e instanceof OfflineError ? e.message : 'משהו השתבש. נסו שוב.');
 
 export async function copyText(text: string): Promise<boolean> {
   try { await navigator.clipboard.writeText(text); return true; } catch {

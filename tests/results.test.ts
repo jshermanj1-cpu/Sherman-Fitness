@@ -123,7 +123,7 @@ describe('the daily workout', () => {
       const edited = structuredClone(card); edited.levels[0][0].target = 99;
       expect(await publishedCards(db, [edited])).toEqual([]);
       at('2027-07-07T09:00:00Z');
-      expect((await captain.get(`t/${pid}/today`)).data.challenge).toMatchObject({ state: 'active', preview: false, snapshot: { title: 'Mobility' } });
+      expect((await captain.get(`t/${pid}/today`)).data.challenge).toMatchObject({ state: 'active', preview: false, snapshot: { title: 'תנועתיות' } });
     } finally { process.env.CONTENT_MODE = 'preview'; }
   });
 });

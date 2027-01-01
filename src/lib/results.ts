@@ -26,11 +26,11 @@ export async function standing(q: Q, team: Team, accountId: string, day: Day) {
   return { day, result: await readResult(q, team.id, accountId, day), totals: await memberTotals(q, team, accountId), goal: await currentGoal(q, team) };
 }
 
-const closed = () => new AppError(409, 'day_closed', 'Yesterday’s challenge has closed. Your new workout is ready.');
-const changed = (extra: object) => new AppError(409, 'changed_elsewhere', 'This day was changed on another device. Here’s the latest. Check it and try again.', { ...extra });
+const closed = () => new AppError(409, 'day_closed', 'האימון של אתמול נסגר. האימון החדש מוכן.');
+const changed = (extra: object) => new AppError(409, 'changed_elsewhere', 'היום הזה עודכן במכשיר אחר. זה המצב העדכני. בדקו ונסו שוב.', { ...extra });
 
 function checkItems(challenge: Challenge, level: unknown, items: unknown, all: boolean): SavedItem[] {
-  const bad = () => new AppError(400, 'bad_items', 'That doesn’t match today’s workout. Refresh the page and try again.');
+  const bad = () => new AppError(400, 'bad_items', 'זה לא תואם לאימון של היום. רעננו את הדף ונסו שוב.');
   if (level !== 1 && level !== 2 && level !== 3) throw bad();
   const want = challenge.snapshot!.levels[level - 1];
   if (!Array.isArray(items) || items.length !== want.length) throw bad();
@@ -38,7 +38,7 @@ function checkItems(challenge: Challenge, level: unknown, items: unknown, all: b
     const got = items[i] as SavedItem;
     if (got?.exerciseId !== w.exerciseId) throw bad();
     if (got.alt != null && !w.alternatives.some((a) => a.exerciseId === got.alt)) throw bad();
-    if (all && got.done !== true) throw new AppError(400, 'not_finished', 'Check off every exercise first.');
+    if (all && got.done !== true) throw new AppError(400, 'not_finished', 'קודם סמנו את כל התרגילים.');
     return { exerciseId: w.exerciseId, alt: got.alt ?? null, done: got.done === true };
   });
 }
@@ -49,7 +49,7 @@ interface Step { q: Q; team: Team; member: Membership; accountId: string; day: D
 /** Runs one change to one member's day. Changes by the same member wait for each other, whatever device they come from. */
 async function change(db: Db, pid: string, accountId: string | undefined, body: Body, fn: (s: Step) => Promise<void>) {
   const at = now();
-  if (!isDay(body.day)) throw new AppError(400, 'bad_day', 'Refresh the page and try again.');
+  if (!isDay(body.day)) throw new AppError(400, 'bad_day', 'רעננו את הדף ונסו שוב.');
   const day = body.day, key = typeof body.key === 'string' && body.key.length >= 8 && body.key.length <= 80 ? body.key : null;
   return db.tx(async (q) => {
     const { team, member } = await requireMember(q, pid, accountId, { lock: true });
@@ -68,8 +68,8 @@ const write = (s: Step, state: string, level: unknown, items: SavedItem[], revis
 
 async function openChallenge(s: Step, version: unknown) {
   const c = await readChallenge(s.q, s.team.id, s.day) ?? await todaysChallenge(s.q, s.team);
-  if (c.state !== 'active') throw new AppError(409, 'withdrawn', 'Today’s workout has been paused. Everyone’s streak is protected.');
-  if (version !== c.version) throw new AppError(409, 'wrong_version', 'Refresh the page to see today’s workout.');
+  if (c.state !== 'active') throw new AppError(409, 'withdrawn', 'האימון של היום הושהה. הרצף של כולם נשמר.');
+  if (version !== c.version) throw new AppError(409, 'wrong_version', 'רעננו את הדף כדי לראות את האימון של היום.');
   return c;
 }
 
@@ -100,6 +100,6 @@ export const markRest = (db: Db, pid: string, accountId: string | undefined, bod
 /** Takes back a completion or a rest day. The checklist comes back so the person can finish again. */
 export const undo = (db: Db, pid: string, accountId: string | undefined, body: Body) => change(db, pid, accountId, body, async (s) => {
   if (body.revision !== s.result.revision || (s.result.state !== 'complete' && s.result.state !== 'rest')) return; // already undone
-  if (s.day !== s.today) throw new AppError(409, 'day_closed', 'That day has closed, so it can’t be changed.');
+  if (s.day !== s.today) throw new AppError(409, 'day_closed', 'היום הזה נסגר, ואי אפשר לשנות אותו.');
   await write(s, 'undone', s.result.level, s.result.items, s.result.revision + 1);
 });

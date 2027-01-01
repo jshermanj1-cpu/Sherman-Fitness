@@ -5,7 +5,7 @@ import type { Card, Exercise, Item, Move } from './types';
 export * from './types';
 export { EXERCISES };
 
-const describe = (e: Exercise, n: number) => (e.counting === 'seconds' ? `${e.verb} for ${n} sec` : `${n} ${e.name}`);
+const describe = (e: Exercise, n: number) => (e.counting === 'seconds' ? `${e.verb}, ${n} שניות` : `${n} ${e.name}`);
 
 function move(id: string, target: number): Move {
   const e = EXERCISES[id];

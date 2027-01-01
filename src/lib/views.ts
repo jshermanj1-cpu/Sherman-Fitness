@@ -12,7 +12,7 @@ import { addDays, daysBetween, endOfDay, localDay, longDate, mondayOf, type Day 
 /** Public part: today's workout and the team name. Everything else needs membership. */
 export async function todayView(q: Q, pid: string, accountId?: string) {
   const team = await teamByLink(q, pid);
-  if (team.status === 'closed') throw new AppError(410, 'team_closed', 'This team has closed.');
+  if (team.status === 'closed') throw new AppError(410, 'team_closed', 'הקבוצה נסגרה.');
   const at = now(), today = localDay(at, team.zone), c = await todaysChallenge(q, team);
   const member = accountId ? await membership(q, team.id, accountId) : null;
   return {
@@ -24,7 +24,7 @@ export async function todayView(q: Q, pid: string, accountId?: string) {
 }
 export type TodayView = Awaited<ReturnType<typeof todayView>>;
 
-export const FILTERS = { week: 'This week', all: 'All workouts', streak: 'Current streak', best: 'Best streak' } as const;
+export const FILTERS = { week: 'השבוע', all: 'כל האימונים', streak: 'רצף נוכחי', best: 'הרצף הכי ארוך' } as const;
 export async function teamView(q: Q, pid: string, accountId?: string) {
   const { team, member } = await requireMember(q, pid, accountId);
   const today = localDay(now(), team.zone), paused = await pausedDays(q, team.id);

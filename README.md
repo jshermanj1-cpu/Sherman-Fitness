@@ -1,6 +1,6 @@
 # Team Daily
 
-A mobile website for small, private groups who do one short workout a day. People open a link from WhatsApp, pick one of three levels and get started. Every finished day counts as one workout for the team.
+A Hebrew, right-to-left mobile website for small, private groups who do one short workout a day. People open a link from WhatsApp, pick one of three levels and get started. Every finished day counts as one workout for the team.
 
 > **The workouts are not approved for real use yet.** All 37 cards are a preview library. A qualified fitness professional must review them first. Until then, a production site shows a rest day instead of a workout.
 
@@ -56,6 +56,7 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 
 ## Decisions the brief left open
 
+- **Week start:** weekly scores run Monday to Sunday, as the brief says. Calendars and day pickers show Sunday first, as is usual in Hebrew.
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.
 - **Finishing after an undo on another device** asks the person to check and tap Finish again. This stops a delayed request from bringing an undone workout back.

@@ -9,5 +9,5 @@ export async function limit(q: Q, what: string, who: string, max: number) {
   const [r] = await q.query<{ count: number }>(
     `insert into rate_limits(key, bucket, count) values ($1,$2,1)
      on conflict (key, bucket) do update set count = rate_limits.count + 1 returning count`, [`${what}:${sign('limit', who)}`, bucket]);
-  if (r.count > max) throw new AppError(429, 'too_many', 'Too many tries. Please wait an hour and try again.');
+  if (r.count > max) throw new AppError(429, 'too_many', 'יותר מדי ניסיונות. חכו שעה ונסו שוב.');
 }

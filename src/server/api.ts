@@ -21,7 +21,7 @@ export const routes: Record<string, Handler> = {
   },
   'POST auth/signout': async (c) => { await signOut(c.db, c.session); c.cookie(sessionCookie('', 0)); return { ok: true }; },
   'POST account/delete': async (c) => { await deleteAccount(c.db, c.id); c.cookie(sessionCookie('', 0)); return { ok: true }; },
-  'POST teams': (c) => { if (!c.id) throw new AppError(401, 'signed_out', 'Please confirm your email first.'); return createTeam(c.db, c.id, c.body); },
+  'POST teams': (c) => { if (!c.id) throw new AppError(401, 'signed_out', 'קודם צריך לאשר את המייל.'); return createTeam(c.db, c.id, c.body); },
   'POST join': (c) => joinTeam(c.db, c.id, c.body.token, c.body.nickname, c.body.visible),
   'GET t/:pid/today': (c) => todayView(c.db, c.pid, c.id),
   'POST t/:pid/finish': (c) => finish(c.db, c.pid, c.id, c.body),
@@ -50,7 +50,7 @@ export const routes: Record<string, Handler> = {
 const EXTERNAL = new Set(['POST unsubscribe', 'POST cron']);
 
 function runJobs(c: Ctx) {
-  if (!same(c.req.headers.get('authorization') ?? '', `Bearer ${cronSecret()}`)) throw new AppError(401, 'bad_secret', 'Not allowed.');
+  if (!same(c.req.headers.get('authorization') ?? '', `Bearer ${cronSecret()}`)) throw new AppError(401, 'bad_secret', 'אין הרשאה.');
   return tick(c.db);
 }
 const sessionCookie = (v: string, age: number) => `${SESSION_COOKIE}=${v}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${age}${process.env.NODE_ENV === 'production' ? '; Secure' : ''}`;
@@ -71,13 +71,13 @@ export async function handle(req: Request): Promise<Response> {
     const pid = parts[0] === 't' ? parts[1] ?? '' : '';
     const name = `${req.method} ${parts[0] === 't' ? ['t', ':pid', ...parts.slice(2)].join('/') : parts.join('/')}`;
     const handler = Object.hasOwn(routes, name) ? routes[name] : null;
-    if (!handler) return send(404, { error: { code: 'not_found', message: 'Not found.' } });
+    if (!handler) return send(404, { error: { code: 'not_found', message: 'לא נמצא.' } });
     let body: any = {};
     if (req.method === 'POST') {
-      if (!EXTERNAL.has(name) && !sameSite(req)) throw new AppError(403, 'cross_site', 'Please use the site directly.');
+      if (!EXTERNAL.has(name) && !sameSite(req)) throw new AppError(403, 'cross_site', 'יש להשתמש באתר ישירות.');
       const text = await req.text();
-      if (text.length > 20_000) throw new AppError(413, 'too_big', 'That’s too much data.');
-      if (text && !EXTERNAL.has(name)) { try { body = JSON.parse(text); } catch { throw new AppError(400, 'bad_json', 'Please try again.'); } }
+      if (text.length > 20_000) throw new AppError(413, 'too_big', 'נשלח יותר מדי מידע.');
+      if (text && !EXTERNAL.has(name)) { try { body = JSON.parse(text); } catch { throw new AppError(400, 'bad_json', 'נסו שוב.'); } }
       else if (text && name === 'POST unsubscribe') { try { body = JSON.parse(text); } catch { body = {}; } }
       if (!body || typeof body !== 'object') body = {};
     }
@@ -87,6 +87,6 @@ export async function handle(req: Request): Promise<Response> {
   } catch (e) {
     if (e instanceof AppError) return send(e.status, { error: { code: e.code, message: e.message, ...e.extra } });
     console.error('request failed', (e as Error).message);
-    return send(500, { error: { code: 'server', message: 'Something went wrong on our side. Please try again.' } });
+    return send(500, { error: { code: 'server', message: 'משהו השתבש אצלנו. נסו שוב.' } });
   }
 }

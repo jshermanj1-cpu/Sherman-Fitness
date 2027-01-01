@@ -12,7 +12,7 @@ const INVITE_DAYS = 7;
 
 export async function teamByLink(q: Q, pid: string): Promise<Team> {
   const [t] = await q.query<Team>('select * from teams where public_id=$1', [pid]);
-  if (!t) throw new AppError(404, 'no_team', 'We couldn’t find that team. Check the link with your captain.');
+  if (!t) throw new AppError(404, 'no_team', 'לא מצאנו את הקבוצה. בדקו את הקישור עם מי שמנהל אותה.');
   return t;
 }
 export async function membership(q: Q, teamId: string, accountId: string, lock = false): Promise<Membership | null> {
@@ -21,12 +21,12 @@ export async function membership(q: Q, teamId: string, accountId: string, lock =
 }
 /** Every team read and write goes through here. Outsiders learn nothing beyond "not a member". */
 export async function requireMember(q: Q, pid: string, accountId: string | undefined, opts: { captain?: boolean; lock?: boolean } = {}) {
-  if (!accountId) throw new AppError(401, 'signed_out', 'Please sign in to continue.');
+  if (!accountId) throw new AppError(401, 'signed_out', 'צריך להתחבר כדי להמשיך.');
   const team = await teamByLink(q, pid);
   const member = await membership(q, team.id, accountId, opts.lock);
-  if (!member) throw new AppError(403, 'not_member', 'You’re not in this team. Ask your captain for a join link.');
-  if (team.status === 'closed') throw new AppError(410, 'team_closed', 'This team has closed.');
-  if (opts.captain && member.role !== 'captain') throw new AppError(403, 'captain_only', 'Only the captain can do that.');
+  if (!member) throw new AppError(403, 'not_member', 'עדיין לא הצטרפת לקבוצה. בקשו קישור הצטרפות ממי שמנהל אותה.');
+  if (team.status === 'closed') throw new AppError(410, 'team_closed', 'הקבוצה נסגרה.');
+  if (opts.captain && member.role !== 'captain') throw new AppError(403, 'captain_only', 'רק מי שמנהל את הקבוצה יכול לעשות את זה.');
   return { team, member };
 }
 export const teamsFor = (q: Q, accountId: string) => q.query<{ pid: string; name: string }>(
@@ -44,21 +44,21 @@ async function assertFree(q: Q, teamId: string, nickname: string, exceptId?: str
   const taken = new Set(rows.filter((r) => r.id !== exceptId).map((r) => r.name_norm));
   if (taken.has(normalName(nickname))) {
     const suggestion = suggestName(nickname, taken);
-    throw new AppError(409, 'name_taken', `Someone in this team already uses “${nickname}”. “${suggestion}” is free.`, { suggestion });
+    throw new AppError(409, 'name_taken', `הכינוי ”${nickname}“ כבר תפוס בקבוצה. ”${suggestion}“ פנוי.`, { suggestion });
   }
 }
 const nameRace = (e: unknown): never => {
-  if (isUniqueViolation(e, 'membership_name')) throw new AppError(409, 'name_taken', 'Someone just took that nickname. Please try another.');
+  if (isUniqueViolation(e, 'membership_name')) throw new AppError(409, 'name_taken', 'הכינוי הזה נתפס ממש עכשיו. נסו כינוי אחר.');
   throw e;
 };
 
 export async function createTeam(db: Db, accountId: string, input: { name?: unknown; zone?: unknown; nickname?: unknown; visible?: unknown }) {
   const name = cleanTeamName(input.name);
   cleanNickname(input.nickname);
-  if (!isZone(input.zone as string)) throw new AppError(400, 'bad_zone', 'Choose a time zone from the list.');
+  if (!isZone(input.zone as string)) throw new AppError(400, 'bad_zone', 'בחרו אזור זמן מהרשימה.');
   return db.tx(async (q) => {
     const [{ n }] = await q.query<{ n: number }>(`select count(*)::int as n from teams where owner_id=$1 and status='active'`, [accountId]);
-    if (n >= 10) throw new AppError(400, 'too_many_teams', 'You already run 10 teams. Close one first.');
+    if (n >= 10) throw new AppError(400, 'too_many_teams', 'יש לך כבר 10 קבוצות. סגרו אחת קודם.');
     const pid = token(12);
     const [t] = await q.query<{ id: string }>('insert into teams(public_id, name, zone, owner_id, created_at) values ($1,$2,$3,$4,$5) returning id', [pid, name, input.zone, accountId, now()]);
     await addMember(q, t.id, accountId, 'captain', input.nickname, input.visible);
@@ -92,15 +92,15 @@ export async function checkInvite(q: Q, secret: unknown) {
 }
 
 export async function joinTeam(db: Db, accountId: string | undefined, secret: unknown, nickname: unknown, visible: unknown) {
-  if (!accountId) throw new AppError(401, 'signed_out', 'Please confirm your email first.');
+  if (!accountId) throw new AppError(401, 'signed_out', 'קודם צריך לאשר את המייל.');
   try {
     return await db.tx(async (q) => {
       const i = await checkInvite(q, secret);
-      if (i.state === 'unknown') throw new AppError(404, 'bad_invite', 'This join link doesn’t work. Ask your captain for a new one.');
+      if (i.state === 'unknown') throw new AppError(404, 'bad_invite', 'קישור ההצטרפות לא עובד. בקשו קישור חדש ממי שמנהל את הקבוצה.');
       if (await membership(q, i.teamId, accountId)) return { pid: i.pid, already: true };
-      if (i.state !== 'valid') throw new AppError(410, 'bad_invite', 'This join link has expired. Ask your captain for a new one.');
+      if (i.state !== 'valid') throw new AppError(410, 'bad_invite', 'קישור ההצטרפות כבר לא בתוקף. בקשו קישור חדש ממי שמנהל את הקבוצה.');
       const [removed] = await q.query<{ at: Date | null }>(`select max(left_at) as at from memberships where team_id=$1 and account_id=$2 and left_reason='removed'`, [i.teamId, accountId]);
-      if (removed?.at && i.createdAt <= removed.at) throw new AppError(403, 'bad_invite', 'This join link won’t work for you. Ask your captain for a new one.');
+      if (removed?.at && i.createdAt <= removed.at) throw new AppError(403, 'bad_invite', 'אי אפשר להצטרף עם הקישור הזה. בקשו קישור חדש ממי שמנהל את הקבוצה.');
       await addMember(q, i.teamId, accountId, 'member', nickname, visible);
       return { pid: i.pid, already: false };
     });
@@ -121,7 +121,7 @@ export async function updateMe(db: Db, pid: string, accountId: string | undefine
         await q.query('update memberships set nickname=$2, name_norm=$3 where id=$1', [member.id, nickname, normalName(nickname)]);
       }
       if (input.level !== undefined) {
-        if (![1, 2, 3].includes(input.level as number)) throw new AppError(400, 'bad_level', 'Choose Level 1, 2 or 3.');
+        if (![1, 2, 3].includes(input.level as number)) throw new AppError(400, 'bad_level', 'בחרו רמה 1, 2 או 3.');
         await q.query('update memberships set preferred_level=$2 where id=$1', [member.id, input.level]);
       }
       if (input.visible !== undefined) await q.query('update memberships set visible=$2 where id=$1', [member.id, input.visible === true]);
@@ -134,7 +134,7 @@ async function endMembership(q: Q, team: Team, m: { id: string; account_id: stri
   await q.query('update memberships set left_at=$2, left_reason=$3, visible=false where id=$1', [m.id, now(), reason]);
   await q.query('delete from reminders where team_id=$1 and account_id=$2', [team.id, m.account_id]);
 }
-const handOver = () => new AppError(409, 'captain_must_transfer', 'You’re the captain. Hand the team to someone else or close it first.');
+const handOver = () => new AppError(409, 'captain_must_transfer', 'הקבוצה בניהולך. קודם העבירו את הניהול למישהו אחר או סגרו אותה.');
 
 export async function leaveTeam(db: Db, pid: string, accountId?: string) {
   await db.tx(async (q) => {
@@ -145,7 +145,7 @@ export async function leaveTeam(db: Db, pid: string, accountId?: string) {
 }
 async function otherMember(q: Q, team: Team, id: unknown) {
   const [m] = await q.query<Membership>(`select * from memberships where team_id=$1 and id::text=$2 and left_at is null and role='member' for update`, [team.id, String(id)]);
-  if (!m) throw new AppError(404, 'no_member', 'That person is no longer in the team.');
+  if (!m) throw new AppError(404, 'no_member', 'מי שבחרתם כבר לא בקבוצה.');
   return m;
 }
 export async function removeMember(db: Db, pid: string, accountId: string | undefined, id: unknown) {
@@ -173,7 +173,7 @@ export async function closeTeam(db: Db, pid: string, accountId?: string) {
   });
 }
 export async function deleteAccount(db: Db, accountId?: string) {
-  if (!accountId) throw new AppError(401, 'signed_out', 'Please sign in to continue.');
+  if (!accountId) throw new AppError(401, 'signed_out', 'צריך להתחבר כדי להמשיך.');
   await db.tx(async (q) => {
     const mine = await q.query<Team & { mid: string; role: string }>(
       'select t.*, m.id as mid, m.role from memberships m join teams t on t.id=m.team_id where m.account_id=$1 and m.left_at is null for update of m', [accountId]);

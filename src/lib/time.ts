@@ -17,11 +17,14 @@ export const mondayOf = (day: Day): Day => addDays(day, 1 - weekday(day));
 export const startOfDay = (day: Day, zone: string) => DateTime.fromISO(day, { zone }).startOf('day').toJSDate();
 export const endOfDay = (day: Day, zone: string) => startOfDay(addDays(day, 1), zone);
 export const isDay = (v: unknown): v is Day => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && utc(v).isValid;
-export const longDate = (day: Day) => utc(day).setLocale('en-GB').toFormat('cccc, d LLLL');
-export const dayName = (day: Day) => utc(day).setLocale('en-GB').toFormat('cccc');
+const hebrew = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('he-IL', { ...o, timeZone: 'UTC' });
+const LONG = hebrew({ weekday: 'long', day: 'numeric', month: 'long' }), NAME = hebrew({ weekday: 'long' });
+/** יום שני, 8 במרץ */
+export const longDate = (day: Day) => LONG.format(new Date(`${day}T12:00:00Z`));
+/** יום שני */
+export const dayName = (day: Day) => NAME.format(new Date(`${day}T12:00:00Z`));
 export const clockTime = (at: Date, zone: string) =>
-  DateTime.fromJSDate(at, { zone }).setLocale('en-GB').toFormat('h:mm a').toLowerCase();
-export const zoneLabel = (zone: string) => (zone.split('/').pop() ?? zone).replace(/_/g, ' ');
+  DateTime.fromJSDate(at, { zone }).toFormat('H:mm');
 
 /**
  * The instant a daily HH:MM reminder is due. When clocks jump over that time, this is the

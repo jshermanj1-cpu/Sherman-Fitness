@@ -1,40 +1,44 @@
-# Captain guide
+<div dir="rtl">
 
-You run the team in two places: your WhatsApp group, and the **Team** tab on the site.
+# מדריך קצר למנהלי קבוצה
 
-## Your two links
+מנהלים את הקבוצה בשני מקומות: קבוצת ה-WhatsApp שלכם, והמסך **הקבוצה** באתר.
 
-| Link | What it does | Where it goes |
+## שני הקישורים שלכם
+
+| קישור | מה הוא עושה | איפה לשים אותו |
 |---|---|---|
-| **Today's workout** | Opens the new workout every day. Nobody can join or see scores with it. | **Pin this one** in WhatsApp, or put it in the group description. |
-| **Join our team** | Lets someone join. Works for 7 days. | Send it when you start, and whenever someone new arrives. Don't pin it. |
+| **האימון של היום** | פותח כל יום את האימון החדש. אי אפשר להצטרף או לראות תוצאות דרכו. | **את זה נועצים** ב-WhatsApp, או שמים בתיאור הקבוצה. |
+| **הצטרפות לקבוצה** | מאפשר להצטרף. תקף ל-7 ימים. | שולחים בהתחלה, ובכל פעם שמישהו חדש מגיע. לא נועצים. |
 
-## Invite someone
+## איך מזמינים
 
-1. Open **Team** and find **Join our team**.
-2. Tap **Make a join link**, then **Share team invite**.
-3. Choose the group or person in WhatsApp and tap Send.
+1. פתחו את המסך **הקבוצה** ומצאו את **הצטרפות לקבוצה**.
+2. לחצו על **יצירת קישור הצטרפות** ואז על **שיתוף הזמנה לקבוצה**.
+3. בחרו ב-WhatsApp את הקבוצה או האדם ולחצו על שליחה.
 
-Sent it to the wrong place? Tap **Turn off open join links**, then make a new one.
+שלחתם למקום הלא נכון? לחצו על **כיבוי קישורי ההצטרפות הפעילים** וצרו קישור חדש.
 
-## Send the daily message
+## איך שולחים את ההודעה היומית
 
-1. Open **Team** and tap **Share today's workout**.
-2. Tap **Open WhatsApp**, choose your group, check the message and tap Send. If WhatsApp doesn't open, tap **Copy message** and paste it.
-3. Come back and tap **Mark as shared**, so you don't send it twice.
+1. פתחו את המסך **הקבוצה** ולחצו על **שיתוף האימון של היום**.
+2. לחצו על **פתיחת WhatsApp**, בחרו את הקבוצה, בדקו את ההודעה ולחצו על שליחה. אם WhatsApp לא נפתח, לחצו על **העתקת ההודעה** והדביקו אותה.
+3. חזרו לאתר ולחצו על **סימון כמשותף**, כדי לא לשלוח פעמיים.
 
-Forgot? The pinned link still opens today's workout.
+שכחתם? הקישור הנעוץ עדיין פותח את האימון של היום.
 
-## Turn reminders on or off
+## איך מפעילים ומכבים תזכורות
 
-In **Team → Daily reminders**, tick **Email me when it's time to share**, choose days and a time, and save. Untick it to stop. Every reminder email also has a **Stop these emails** link.
+ב**הקבוצה ← תזכורות יומיות** סמנו **שלחו לי מייל כשמגיע הזמן לשתף**, בחרו ימים ושעה ושמרו. כדי להפסיק, הסירו את הסימון. בכל מייל תזכורת יש גם קישור **להפסקת המיילים האלה**.
 
-The site never posts in WhatsApp for you. Members can set their own email reminders under **Me**.
+האתר אף פעם לא שולח הודעות ב-WhatsApp במקומכם. כל אחד יכול להפעיל לעצמו תזכורות במייל במסך **אני**.
 
-## Good to know
+## טוב לדעת
 
-- Every level and every easier option counts as one workout.
-- You can see nicknames. You can't see anyone's email, level or exercises, and you can't change scores.
-- People who keep their scores private still count toward the team goal.
-- Someone you remove needs a new join link to come back.
-- Before you leave, make someone else captain or close the team.
+- כל רמה וכל אפשרות קלה יותר נספרות כאימון אחד.
+- אתם רואים כינויים. אתם לא רואים מיילים, רמות או תרגילים, ולא יכולים לשנות תוצאות.
+- מי שהתוצאות שלו פרטיות עדיין נספר ליעד של הקבוצה.
+- מי שהסרתם צריך קישור הצטרפות חדש כדי לחזור.
+- לפני שעוזבים, מעבירים את הניהול או סוגרים את הקבוצה.
+
+</div>

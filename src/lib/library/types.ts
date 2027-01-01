@@ -5,7 +5,7 @@ export type Setup = 'floor' | 'wall' | 'chair' | 'counter';
 
 export interface Exercise {
   id: string;
-  /** Used after a number, e.g. "10 squats". Timed moves use `verb` instead. */
+  /** Used after a number, e.g. "10 סקוואטים". Timed moves use `verb` instead. */
   name: string;
   verb?: string;
   counting: Counting;

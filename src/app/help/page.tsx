@@ -1,8 +1,8 @@
 import Link from 'next/link';
 import { WarmUp } from '@/client/Today';
-export default () => <main className="page"><h1>Help</h1>
-  <h2>Doing a workout</h2><p>Open your team’s link, pick a level and tap Start workout. Check off each exercise, then tap Finish workout. “How to” shows the steps. “Easier option” swaps in something gentler for the same credit.</p>
-  <h2>Staying safe</h2><p>Go at your own pace. Stop if you feel pain. You can rest any day. If you’re not sure an exercise is right for you, talk to a health professional first.</p><WarmUp />
-  <h2>Signing in</h2><p>We email you a six-digit code. There’s no password. To use another phone, open the same link, tap Sign in and use the same email.</p>
-  <h2>Who sees what</h2><p>Your scores are private unless you choose to show them. Your captain sees your nickname, but never your level, your exercises or your email.</p>
-  <h2>Joining a team</h2><p>Ask your captain for a join link. The everyday workout link doesn’t add anyone to the team.</p><Link className="btn second" href="/">Back</Link></main>;
+export default () => <main className="page"><h1>עזרה</h1>
+  <h2>איך עושים אימון</h2><p>פתחו את הקישור של הקבוצה, בחרו רמה ולחצו על ”מתחילים“. סמנו כל תרגיל, ואז לחצו על ”סיימתי“. ”איך עושים“ מציג את השלבים. ”אפשרות קלה יותר“ מחליפה לתרגיל עדין יותר, שנספר אותו דבר.</p>
+  <h2>שומרים על עצמכם</h2><p>התקדמו בקצב שלכם. אם כואב, עוצרים. מותר לנוח בכל יום. לא בטוחים שתרגיל מתאים לכם? התייעצו קודם עם איש או אשת מקצוע בתחום הבריאות.</p><WarmUp />
+  <h2>התחברות</h2><p>אנחנו שולחים במייל קוד בן שש ספרות. אין סיסמה. בטלפון אחר פתחו את אותו קישור, לחצו על ”התחברות“ והשתמשו באותו מייל.</p>
+  <h2>מי רואה מה</h2><p>התוצאות פרטיות, אלא אם בחרתם להציג אותן. מי שמנהל את הקבוצה רואה את הכינוי שלכם, אבל לא את הרמה, התרגילים או המייל.</p>
+  <h2>הצטרפות לקבוצה</h2><p>בקשו קישור הצטרפות ממי שמנהל את הקבוצה. הקישור היומי לאימון לא מצרף אף אחד.</p><Link className="btn second" href="/">חזרה</Link></main>;

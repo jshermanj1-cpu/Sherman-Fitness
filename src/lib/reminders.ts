@@ -22,9 +22,9 @@ export async function saveReminder(db: Db, pid: string, accountId: string | unde
   const { team } = await requireMember(db, pid, accountId, { captain: purpose === 'captain' });
   const days = [...new Set(Array.isArray(input.days) ? input.days : [])].sort();
   const zone = purpose === 'captain' ? team.zone : input.zone;
-  if (!days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7) || (input.enabled && !days.length)) throw new AppError(400, 'bad_days', 'Choose at least one day.');
-  if (typeof input.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) throw new AppError(400, 'bad_time', 'Choose a time.');
-  if (!isZone(zone as string)) throw new AppError(400, 'bad_zone', 'Choose a time zone from the list.');
+  if (!days.every((d) => Number.isInteger(d) && d >= 1 && d <= 7) || (input.enabled && !days.length)) throw new AppError(400, 'bad_days', 'בחרו לפחות יום אחד.');
+  if (typeof input.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.time)) throw new AppError(400, 'bad_time', 'בחרו שעה.');
+  if (!isZone(zone as string)) throw new AppError(400, 'bad_zone', 'בחרו אזור זמן מהרשימה.');
   await db.query(
     `insert into reminders(team_id, account_id, purpose, enabled, days, time, zone, effective_from) values ($1,$2,$3,$4,$5,$6,$7,$8)
      on conflict (team_id, account_id, purpose) do update set enabled=excluded.enabled, days=excluded.days, time=excluded.time, zone=excluded.zone,
@@ -34,7 +34,7 @@ export async function saveReminder(db: Db, pid: string, accountId: string | unde
 const unsubscribeToken = (id: string) => `${id}.${sign('unsubscribe', id)}`;
 export async function unsubscribe(q: Q, raw: unknown) {
   const [id, mac] = String(raw ?? '').split('.');
-  if (!id || !mac || !same(mac, sign('unsubscribe', id))) throw new AppError(400, 'bad_link', 'This link doesn’t work. You can turn reminders off under Me.');
+  if (!id || !mac || !same(mac, sign('unsubscribe', id))) throw new AppError(400, 'bad_link', 'הקישור לא עובד. אפשר לכבות תזכורות במסך ”אני“.');
   await q.query('update reminders set enabled=false, unsubscribed_at=$2 where id::text=$1', [id, now()]);
 }
 
@@ -85,12 +85,12 @@ async function deliver(db: Db, id: string, seen: Date) {
     const fresh = await current(db, id);
     const skip = !fresh ? 'switched_off' : await skipReason(db, fresh, day, c.state);
     if (skip) { await log('skipped', skip); return 'skipped'; }
-    const token = unsubscribeToken(id), link = `${appUrl()}/unsubscribe/${token}`, off: [string, string] = ['Stop these emails', link];
+    const token = unsubscribeToken(id), link = `${appUrl()}/unsubscribe/${token}`, off: [string, string] = ['להפסקת המיילים האלה', link];
     const captain = r.purpose === 'captain';
     const body = captain
-      ? buttonMail([`Today’s message for ${r.team.name} is ready.`, ...groupMessage(c, r.team.public_id).split('\n').slice(0, 4)], 'Share today’s workout', `${todayUrl(r.team.public_id)}/share?day=${day}`, off)
-      : buttonMail([`${dayName(day)}’s workout is ready: ${c.snapshot!.title}.`, 'Pick any level and go at your own pace.'], 'Open today’s workout', todayUrl(r.team.public_id), off);
-    await sendMail({ to: r.email, subject: captain ? `Share today’s workout with ${r.team.name}` : `Today’s workout: ${c.snapshot!.title}`, ...body, unsubscribe: `${appUrl()}/api/unsubscribe?token=${token}` });
+      ? buttonMail([`ההודעה של היום עבור ${r.team.name} מוכנה.`, ...groupMessage(c, r.team.public_id).split('\n').slice(0, 4)], 'שיתוף האימון של היום', `${todayUrl(r.team.public_id)}/share?day=${day}`, off)
+      : buttonMail([`האימון של ${dayName(day)} מוכן: ${c.snapshot!.title}.`, 'בחרו רמה והתקדמו בקצב שלכם.'], 'לאימון של היום', todayUrl(r.team.public_id), off);
+    await sendMail({ to: r.email, subject: captain ? `לשתף את האימון של היום עם ${r.team.name}` : `האימון של היום: ${c.snapshot!.title}`, ...body, unsubscribe: `${appUrl()}/api/unsubscribe?token=${token}` });
     await log('sent', null);
     return 'sent';
   } catch (e) {
@@ -139,12 +139,12 @@ export async function shareView(db: Db, pid: string, accountId?: string) {
   const c = await todaysChallenge(db, team), text = groupMessage(c, pid);
   const [s] = await db.query<{ marked_at: Date; nickname: string | null }>(
     `select s.marked_at, m.nickname from whatsapp_shares s left join memberships m on m.team_id=s.team_id and m.account_id=s.marked_by and m.left_at is null where s.team_id=$1 and s.day=$2`, [team.id, c.day]);
-  return { team: { pid, name: team.name }, day: c.day, dayName: dayName(c.day), text, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, shared: s ? { by: s.nickname ?? 'a former captain', at: clockTime(s.marked_at, team.zone) } : null };
+  return { team: { pid, name: team.name }, day: c.day, dayName: dayName(c.day), text, whatsapp: `https://wa.me/?text=${encodeURIComponent(text)}`, shared: s ? { by: s.nickname ?? 'מי שניהל את הקבוצה קודם', at: clockTime(s.marked_at, team.zone) } : null };
 }
 export type ShareView = Awaited<ReturnType<typeof shareView>>;
 export async function markShared(db: Db, pid: string, accountId: string | undefined, day: unknown) {
   const { team } = await requireMember(db, pid, accountId, { captain: true });
-  if (day !== localDay(now(), team.zone)) throw new AppError(409, 'day_closed', 'The day has changed. Here’s today’s message.');
+  if (day !== localDay(now(), team.zone)) throw new AppError(409, 'day_closed', 'התאריך התחלף. זו ההודעה של היום.');
   await db.query(`insert into whatsapp_shares(team_id, day, marked_by, marked_at) values ($1,$2,$3,$4)
     on conflict (team_id, day) do update set marked_by=excluded.marked_by, marked_at=excluded.marked_at, times=whatsapp_shares.times+1`, [team.id, day, accountId, now()]);
   return shareView(db, pid, accountId);

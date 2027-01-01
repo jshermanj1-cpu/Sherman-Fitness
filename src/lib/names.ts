@@ -8,11 +8,11 @@ const tidy = (v: unknown) => (typeof v === 'string' ? v : '').normalize('NFC')
 
 function cleanName(v: unknown, max: number, label: string) {
   const name = tidy(v), n = graphemes(name).filter((g) => /[^\s\p{Cf}]/u.test(g)).length;
-  if (n < 2 || graphemes(name).length > max) throw new AppError(400, 'bad_name', `${label} needs 2 to ${max} characters.`);
+  if (n < 2 || graphemes(name).length > max) throw new AppError(400, 'bad_name', `${label} צריך להיות באורך 2 עד ${max} תווים.`);
   return name;
 }
-export const cleanNickname = (v: unknown) => cleanName(v, 24, 'A nickname');
-export const cleanTeamName = (v: unknown) => cleanName(v, 40, 'A team name');
+export const cleanNickname = (v: unknown) => cleanName(v, 24, 'הכינוי');
+export const cleanTeamName = (v: unknown) => cleanName(v, 40, 'שם הקבוצה');
 export const normalName = (name: string) => name.normalize('NFKC').replace(/\p{Cf}/gu, '').toLowerCase().normalize('NFKC');
 
 export function suggestName(name: string, taken: Set<string>) {

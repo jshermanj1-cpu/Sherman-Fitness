@@ -18,9 +18,13 @@ describe('library', () => {
     expect(LIBRARY.flatMap((c) => cardProblems(c).map((p) => `${c.id}: ${p}`))).toEqual([]);
   });
   it('matches the exact counts in the brief', () => {
-    const text = (id: string) => LIBRARY.find((c) => c.id === id)!.levels.map((l) => l.map((i) => i.text).join(', '));
-    expect(text('push-squat')).toEqual(['10 push-ups', '15 push-ups, 10 squats', '20 push-ups, 15 squats, 10 sit-ups']);
-    expect(text('easy-steps')).toEqual(['March for 30 sec', 'March for 45 sec, 10 side steps total', 'March for 60 sec, 16 side steps total, 10 heel taps total']);
+    const text = (id: string) => LIBRARY.find((c) => c.id === id)!.levels.map((l) => l.map((i) => i.text).join(' + '));
+    expect(text('push-squat')).toEqual(['10 שכיבות סמיכה', '15 שכיבות סמיכה + 10 סקוואטים', '20 שכיבות סמיכה + 15 סקוואטים + 10 כפיפות בטן']);
+    expect(text('easy-steps')).toEqual(['צעידה במקום, 30 שניות', 'צעידה במקום, 45 שניות + 10 צעדי צד, סך הכול', 'צעידה במקום, 60 שניות + 16 צעדי צד, סך הכול + 10 נגיעות עקב, סך הכול']);
+  });
+  it('is fully in Hebrew', () => {
+    const all = LIBRARY.flatMap((c) => [c.title, ...c.levels.flat().flatMap((i) => [i, ...i.alternatives]).flatMap((m) => [m.text, m.oneRep, ...m.steps])]);
+    expect(all.filter((t) => /[A-Za-z]/.test(t) || !/[א-ת]/.test(t))).toEqual([]);
   });
   it('changes its fingerprint when a count changes', () => {
     const copy = structuredClone(LIBRARY[0]); copy.levels[0][0].target++;

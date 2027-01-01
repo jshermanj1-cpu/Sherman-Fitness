@@ -63,13 +63,13 @@ describe('scheduled emails', () => {
 describe('sharing by hand', () => {
   it('builds today’s text and records only a confirmed share', async () => {
     const { captain, pid } = await setup(), t = (await captain.get(`t/${pid}/today`)).data, s = (await captain.get(`t/${pid}/share`)).data;
-    expect(s.text.split('\n')[0]).toBe(`Tuesday’s challenge · ${t.challenge.snapshot.title}`);
-    t.challenge.snapshot.levels.forEach((l: any, i: number) => expect(s.text).toContain(`Level ${i + 1} — ${l.map((x: any) => x.text).join(' + ')}`));
+    expect(s.text.split('\n')[0]).toBe(`האתגר של יום שלישי · ${t.challenge.snapshot.title}`);
+    t.challenge.snapshot.levels.forEach((l: any, i: number) => expect(s.text).toContain(`רמה ${i + 1}: ${l.map((x: any) => x.text).join(' + ')}`));
     expect(s.text).toContain(`https://team.test/t/${pid}`); expect(s.text).not.toContain('/join/');
     expect(decodeURIComponent(s.whatsapp.split('text=')[1])).toBe(s.text); expect(s.shared).toBeNull();
-    expect((await captain.post(`t/${pid}/shared`, { day: '2027-03-02' })).data.shared).toEqual({ by: 'Sam', at: '9:00 am' });
+    expect((await captain.post(`t/${pid}/shared`, { day: '2027-03-02' })).data.shared).toEqual({ by: 'Sam', at: '9:00' });
     at('2027-03-03T09:00:00Z');
     expect((await captain.post(`t/${pid}/shared`, { day: '2027-03-02' })).data.error.code).toBe('day_closed');
-    expect((await captain.get(`t/${pid}/share`)).data).toMatchObject({ dayName: 'Wednesday', shared: null });
+    expect((await captain.get(`t/${pid}/share`)).data).toMatchObject({ dayName: 'יום רביעי', shared: null });
   });
 });

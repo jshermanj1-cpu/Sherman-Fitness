@@ -36,24 +36,24 @@ export function EmailCode({ onDone }: { onDone: (teams: { pid: string; name: str
 
   if (!sent) return (
     <form onSubmit={(e) => { e.preventDefault(); ask(); }}>
-      <label className="field">Your email<input type="email" name="email" autoComplete="email" inputMode="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <p className="muted">We’ll send a six-digit code. No password needed. Your team never sees your email.</p>
+      <label className="field">המייל שלך<input type="email" dir="ltr" name="email" autoComplete="email" inputMode="email" autoCapitalize="none" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+      <p className="muted">נשלח קוד בן שש ספרות. לא צריך סיסמה, והקבוצה לא תראה את המייל שלך.</p>
       {error && <Notice kind="error">{error}</Notice>}
-      <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send my code'}</button>
+      <button className="btn" disabled={busy}>{busy ? 'שולחים…' : 'שלחו לי קוד'}</button>
     </form>
   );
   return (
     <form onSubmit={(e) => { e.preventDefault(); verify(code); }}>
-      <p role="status">We sent a code to <strong className="wrap">{sent.email}</strong>. Keep this page open while you check.</p>
-      <label className="field">Six-digit code
-        <input ref={codeRef} className="code" inputMode="numeric" autoComplete="one-time-code" required value={code} aria-invalid={!!error}
+      <p role="status">שלחנו קוד אל <strong className="wrap" dir="ltr">{sent.email}</strong>. השאירו את הדף הזה פתוח בזמן שבודקים את המייל.</p>
+      <label className="field">קוד בן שש ספרות
+        <input ref={codeRef} className="code" dir="ltr" inputMode="numeric" autoComplete="one-time-code" required value={code} aria-invalid={!!error}
           onChange={(e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 6); setCode(v); if (v.length === 6 && v !== code) verify(v); }} />
       </label>
       {error && <Notice kind="error">{error}</Notice>}
-      <button className="btn" disabled={busy || code.length !== 6}>{busy ? 'Checking…' : 'Continue'}</button>
+      <button className="btn" disabled={busy || code.length !== 6}>{busy ? 'בודקים…' : 'המשך'}</button>
       <div className="row">
-        <button type="button" className="btn quiet" disabled={left > 0 || busy} onClick={ask}>{left > 0 ? `New code in ${left}s` : 'Send a new code'}</button>
-        <button type="button" className="btn quiet" onClick={() => { setSent(null); note.set('code', null); setError(''); }}>Change email</button>
+        <button type="button" className="btn quiet" disabled={left > 0 || busy} onClick={ask}>{left > 0 ? `קוד חדש בעוד ${left} שניות` : 'שלחו קוד חדש'}</button>
+        <button type="button" className="btn quiet" onClick={() => { setSent(null); note.set('code', null); setError(''); }}>החלפת מייל</button>
       </div>
     </form>
   );
@@ -61,9 +61,9 @@ export function EmailCode({ onDone }: { onDone: (teams: { pid: string; name: str
 
 export function NameFields({ name, setName, visible, setVisible }: { name: string; setName: (v: string) => void; visible: boolean; setVisible: (v: boolean) => void }) {
   return (<>
-    <label className="field">What should your team call you?<input name="nickname" autoComplete="nickname" required value={name} onChange={(e) => setName(e.target.value)} /></label>
-    <label className="check"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /><span>Show my nickname and scores on the team board</span></label>
-    <p className="muted">If this is off, your workouts still count in the team total. Your captain can see your nickname so they can manage the team.</p>
+    <label className="field">איך יקראו לך בקבוצה?<input dir="auto" name="nickname" autoComplete="nickname" required value={name} onChange={(e) => setName(e.target.value)} /></label>
+    <label className="check"><input type="checkbox" checked={visible} onChange={(e) => setVisible(e.target.checked)} /><span>להציג את הכינוי והתוצאות שלי בלוח הקבוצה</span></label>
+    <p className="muted">גם אם זה כבוי, האימונים שלך נספרים לקבוצה. מי שמנהל את הקבוצה רואה את הכינוי כדי לנהל אותה.</p>
   </>);
 }
 
@@ -72,7 +72,7 @@ export function JoinFlow({ invite, signedIn, pid, onDone }: { invite: string | n
   const [step, setStep] = useState<'email' | 'name' | 'outside'>(signedIn ? (invite ? 'name' : 'outside') : 'email');
   const [name, setName] = useState(''), [visible, setVisible] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [tip, setTip] = useState('');
   if (step === 'email') return <EmailCode onDone={(teams) => (teams.some((t) => t.pid === pid) ? onDone() : setStep(invite ? 'name' : 'outside'))} />;
-  if (step === 'outside') return <Notice>You’re signed in, but not in this team yet. Ask your captain for a join link and open it on this phone.</Notice>;
+  if (step === 'outside') return <Notice>התחברת, אבל עדיין לא הצטרפת לקבוצה. בקשו קישור הצטרפות ממי שמנהל אותה, ופתחו אותו בטלפון הזה.</Notice>;
   return (
     <form onSubmit={async (e) => {
       e.preventDefault(); setBusy(true); setError(''); setTip('');
@@ -80,8 +80,8 @@ export function JoinFlow({ invite, signedIn, pid, onDone }: { invite: string | n
     }}>
       <NameFields {...{ name, setName, visible, setVisible }} />
       {error && <Notice kind="error">{error}</Notice>}
-      {tip && <button type="button" className="btn second" onClick={() => { setName(tip); setTip(''); setError(''); }}>Use “{tip}”</button>}
-      <button className="btn" disabled={busy}>{busy ? 'Joining…' : 'Join team'}</button>
+      {tip && <button type="button" className="btn second" onClick={() => { setName(tip); setTip(''); setError(''); }}>לבחור ”<bdi>{tip}</bdi>“</button>}
+      <button className="btn" disabled={busy}>{busy ? 'מצטרפים…' : 'הצטרפות לקבוצה'}</button>
     </form>
   );
 }

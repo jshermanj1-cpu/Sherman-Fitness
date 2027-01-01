@@ -22,7 +22,7 @@ export function totals(credited: Iterable<Day>, paused: ReadonlySet<Day>, today:
 
 /** Equal scores share a rank and the next rank skips the occupied places. Ties read alphabetically. */
 export function rank<T extends { nickname: string }>(rows: T[], score: (r: T) => number): (T & { rank: number })[] {
-  const sorted = rows.filter((r) => score(r) > 0).sort((a, b) => score(b) - score(a) || a.nickname.localeCompare(b.nickname, 'en', { sensitivity: 'base' }));
+  const sorted = rows.filter((r) => score(r) > 0).sort((a, b) => score(b) - score(a) || a.nickname.localeCompare(b.nickname, 'he', { sensitivity: 'base' }));
   let place = 0;
   return sorted.map((r, i) => { if (!i || score(sorted[i - 1]) !== score(r)) place = i + 1; return { ...r, rank: place }; });
 }

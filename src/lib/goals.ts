@@ -44,7 +44,7 @@ export async function pastGoals(q: Q, team: Team) {
 /** Sets a fixed target for next week only, or clears it with null. */
 export async function setNextTarget(db: Db, pid: string, accountId: string | undefined, value: unknown) {
   const { team } = await requireMember(db, pid, accountId, { captain: true });
-  if (value !== null && !(Number.isInteger(value) && (value as number) > 0 && (value as number) <= 10000)) throw new AppError(400, 'bad_target', 'Enter a whole number above zero.');
+  if (value !== null && !(Number.isInteger(value) && (value as number) > 0 && (value as number) <= 10000)) throw new AppError(400, 'bad_target', 'הקלידו מספר שלם גדול מאפס.');
   const week = value === null ? null : addDays(mondayOf(localDay(now(), team.zone)), 7);
   await db.query('update teams set next_target=$2, next_target_week=$3 where id=$1', [team.id, value, week]);
 }
