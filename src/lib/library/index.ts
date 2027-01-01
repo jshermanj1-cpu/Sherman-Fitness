@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { CARD_SOURCES, type CardSource } from './cards';
 import { EXERCISES } from './exercises';
+import { OTHERS } from './others';
 import type { Card, Exercise, Item, Move } from './types';
 export * from './types';
 export { EXERCISES };
@@ -30,9 +31,23 @@ function item(id: string, target: number): Item {
   };
 }
 
+/** Other exercises that can take a line's place, leaving out anything already in the same list. */
+function others(id: string, target: number, level: string[]): Move[] {
+  const [typical, ids] = OTHERS[id];
+  return ids.filter((o) => !level.includes(o)).map((o) => {
+    const { counting } = EXERCISES[o], step = counting === 'seconds' ? 5 : counting === 'total' ? 2 : 1;
+    return move(o, Math.max(step === 5 ? 10 : 2, Math.round((target / typical) * OTHERS[o][0] / step) * step));
+  });
+}
+/** Adds the other exercises to a list that was saved without them. */
+export const withOthers = (level: Item[]): Item[] =>
+  level.map((i) => (i.others || !OTHERS[i.exerciseId] ? i : { ...i, others: others(i.exerciseId, i.target, level.map((x) => x.exerciseId)) }));
+/** The exercise a person switched to, or undefined if the line doesn't offer it. */
+export const swapFor = (i: Item, id: string | null | undefined) => [...i.alternatives, ...(i.others ?? [])].find((a) => a.exerciseId === id);
+
 export const buildCard = (s: CardSource): Card => ({
   id: s.id, identity: s.identity ?? s.id, version: s.version, title: s.title, family: s.family, effort: s.effort,
-  reserve: !!s.reserve, spacing: s.spacing, levels: s.levels.map((l) => l.map(([id, n]) => item(id, n))) as Card['levels'],
+  reserve: !!s.reserve, spacing: s.spacing, levels: s.levels.map((l) => withOthers(l.map(([id, n]) => item(id, n)))) as Card['levels'],
 });
 
 /** Every count is written out here, before review. The daily selection only ever picks whole cards. */
@@ -67,8 +82,11 @@ export const cardProblems = once((card): string[] => {
       if (!(i.target > 0)) out.push(`${i.exerciseId} has no target`);
       if (!i.alternatives.length) out.push(`${i.exerciseId} has no easier option`);
       if (i.setup.includes('floor') && !i.alternatives.some((a) => !a.setup.includes('floor'))) out.push(`${i.exerciseId} has no option off the floor`);
-      if ([i, ...i.alternatives].some((m) => m.counting === 'total' && m.target % 2)) out.push(`${i.exerciseId} has an odd total for an alternating move`);
-      if (i.alternatives.some((a) => a.exerciseId === i.exerciseId)) out.push(`${i.exerciseId} offers itself as easier`);
+      if ((i.others?.length ?? 0) < 2) out.push(`${i.exerciseId} has too few other exercises`);
+      const offered = [...i.alternatives, ...(i.others ?? [])];
+      if (new Set(offered.map((a) => a.exerciseId)).size !== offered.length) out.push(`${i.exerciseId} offers the same exercise twice`);
+      if ([i, ...offered].some((m) => m.counting === 'total' && m.target % 2)) out.push(`${i.exerciseId} has an odd total for an alternating move`);
+      if (offered.some((a) => a.exerciseId === i.exerciseId)) out.push(`${i.exerciseId} offers itself`);
     }
   });
   return out;

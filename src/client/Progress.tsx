@@ -23,6 +23,6 @@ export function Progress({ initial }: { initial: ProgressView }) {
       <p className="muted">לחצו על תאריך לפרטים. הדף הזה פרטי לגמרי.</p>
     </main><Nav pid={v.team.pid} on="progress" />
     {day && <Dialog title={day.label} onClose={() => setDay(null)}><p><strong>{LONG[day.status]}</strong></p>{day.title && <p>{day.title}{day.level && ` · רמה ${day.level}`}</p>}
-      {day.items.length > 0 && <ul>{day.items.map((i) => <li key={i.text}>{i.text}{i.easier && ' (אפשרות קלה יותר)'}{day.status === 'unfinished' && (i.done ? ' ✓' : ' – לא בוצע')}</li>)}</ul>}</Dialog>}
+      {day.items.length > 0 && <ul>{day.items.map((i) => <li key={i.text}>{i.text}{i.swap && (i.swap === 'easier' ? ' (אפשרות קלה יותר)' : ' (הוחלף)')}{day.status === 'unfinished' && (i.done ? ' ✓' : ' – לא בוצע')}</li>)}</ul>}</Dialog>}
   </>);
 }

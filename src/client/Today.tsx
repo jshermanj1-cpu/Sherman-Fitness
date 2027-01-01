@@ -16,7 +16,7 @@ const fresh = (v: TodayView, level: Level): Work => {
   const n = v.challenge.snapshot?.levels[level - 1].length ?? 0;
   return { version: v.challenge.version, level, started: false, checks: Array(n).fill(false), subs: Array(n).fill(null), timers: {}, finished: false };
 };
-const chosen = (item: Item, sub: string | null): Move => item.alternatives.find((a) => a.exerciseId === sub) ?? item;
+const chosen = (item: Item, sub: string | null): Move => [...item.alternatives, ...(item.others ?? [])].find((a) => a.exerciseId === sub) ?? item;
 const needs = (moves: Move[]) => [...new Set(moves.flatMap((m) => m.setup))].map((s) => SETUP[s]);
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ו${xs.at(-1)}`);
 
@@ -214,12 +214,12 @@ function MoveRow({ item, sub, started, done, next, timer, onTimer, onSwap, onChe
     <li className={`move${done ? ' is-done' : ''}${next ? ' is-next' : ''}`}>
       {next && <p className="next">הבא בתור</p>}
       <h2>{move.text}</h2>
-      {sub && <p className="muted">אפשרות קלה יותר במקום: {item.text}. נחשב אותו דבר.</p>}
+      {sub && <p className="muted">במקום: {item.text}. נחשב אותו דבר.</p>}
       {move.setup.length > 0 && <p className="needs">צריך {list(needs([move]))}</p>}
       {started && move.counting === 'seconds' && <Countdown seconds={move.target} timer={timer ?? { elapsed: 0, since: null }} onChange={onTimer} />}
       <div className="row">
         <button type="button" className="btn quiet" aria-expanded={open} onClick={() => setOpen(!open)}>איך עושים<span className="sr">: {move.text}</span></button>
-        <button type="button" className="btn quiet" onClick={onSwap}>{sub ? 'החלפת אפשרות' : 'אפשרות קלה יותר'}<span className="sr">: {item.text}</span></button>
+        <button type="button" className="btn quiet" onClick={onSwap}>החלפת תרגיל<span className="sr">: {item.text}</span></button>
       </div>
       {open && <HowTo move={move} />}
       {started && <button type="button" className={`btn mark${done ? ' on' : ''}`} aria-pressed={done} onClick={onCheck}>{done ? '✓ בוצע' : 'סימון כבוצע'}<span className="sr">: {move.text}</span></button>}
@@ -230,15 +230,15 @@ const HowTo = ({ move }: { move: Move }) => <div className="how"><ol>{move.steps
 
 function Swap({ item, current, onPick, onClose }: { item: Item; current: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
   const [pick, setPick] = useState(current ?? item.alternatives[0].exerciseId);
-  const all: Move[] = [...item.alternatives, item];
+  const groups: [string, Move[]][] = [['אפשרות קלה יותר', item.alternatives], ['תרגיל אחר', item.others ?? []], ['התרגיל המקורי', [item]]];
   return (
-    <Dialog title="אפשרויות קלות יותר" onClose={onClose}>
-      <p>כולן נחשבות אותו דבר.</p>
-      <fieldset className="options"><legend className="sr">בחירת תרגיל</legend>
-        {all.map((m) => <label key={m.exerciseId}><input type="radio" name="swap" checked={pick === m.exerciseId} onChange={() => setPick(m.exerciseId)} /><span><b>{m.text}</b><small>{m === item ? 'התרגיל המקורי. ' : ''}{m.setup.length ? `צריך ${list(needs([m]))}` : 'בלי ציוד'}</small></span></label>)}
-      </fieldset>
-      <HowTo move={all.find((m) => m.exerciseId === pick)!} />
-      <button type="button" className="btn" onClick={() => onPick(pick === item.exerciseId ? null : pick)}>לבחור באפשרות הזו</button>
+    <Dialog title="החלפת תרגיל" onClose={onClose}>
+      <p>במקום: {item.text}. כל בחירה נחשבת אותו דבר.</p>
+      {groups.map(([title, moves]) => moves.length > 0 && <fieldset key={title} className="options"><legend>{title}</legend>
+        {moves.map((m) => <label key={m.exerciseId}><input type="radio" name="swap" checked={pick === m.exerciseId} onChange={() => setPick(m.exerciseId)} /><span><b>{m.text}</b><small>{m.setup.length ? `צריך ${list(needs([m]))}` : 'בלי ציוד'}</small></span></label>)}
+      </fieldset>)}
+      <HowTo move={chosen(item, pick)} />
+      <div className="choose"><button type="button" className="btn" onClick={() => onPick(pick === item.exerciseId ? null : pick)}>לבחור בתרגיל הזה</button></div>
     </Dialog>
   );
 }

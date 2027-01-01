@@ -3,6 +3,7 @@ import { now } from './clock';
 import type { Q } from './db';
 import { AppError } from './errors';
 import { currentGoal, pastGoals } from './goals';
+import { swapFor, withOthers } from './library';
 import { memberTotals, pausedDays, standing, type SavedItem } from './results';
 import { readReminder } from './reminders';
 import { rank, totals, type Totals } from './scoring';
@@ -67,12 +68,12 @@ export async function progressView(q: Q, pid: string, accountId: string | undefi
     const paused = !!r?.cstate && r.cstate !== 'active';
     const status: DayStatus = day > today || day < joined ? 'none' : r?.state === 'complete' ? 'complete' : paused ? 'paused' : r?.state === 'rest' ? 'rest'
       : day === today ? 'open' : r?.state === 'partial' || r?.state === 'undone' ? 'unfinished' : 'missed';
-    const level = r?.level as 1 | 2 | 3 | null | undefined, list = level && r?.snapshot ? r.snapshot.levels[level - 1] : [];
+    const level = r?.level as 1 | 2 | 3 | null | undefined, list = level && r?.snapshot ? withOthers(r.snapshot.levels[level - 1]) : [];
     return {
       day, label: longDate(day), status, title: status === 'none' ? null : r?.snapshot?.title ?? null, level: level ?? null,
       items: status === 'complete' || status === 'unfinished' ? list.map((x, n) => {
-        const saved = r!.items[n], alt = saved?.alt ? x.alternatives.find((a) => a.exerciseId === saved.alt) : null;
-        return { text: (alt ?? x).text, easier: !!alt, done: !!saved?.done };
+        const saved = r!.items[n], alt = saved?.alt ? swapFor(x, saved.alt) : null;
+        return { text: (alt ?? x).text, swap: !alt ? null : x.alternatives.includes(alt) ? 'easier' as const : 'other' as const, done: !!saved?.done };
       }) : [],
     };
   });

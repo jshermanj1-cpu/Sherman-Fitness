@@ -10,7 +10,7 @@ const ago = (n: number) => addDays(today, -n);
 const main = LIBRARY.filter((c) => !c.reserve);
 
 describe('library', () => {
-  it('has enough complete cards, and every line has an easier option off the floor', () => {
+  it('has enough complete cards, and every line has an easier option off the floor and other exercises to switch to', () => {
     expect(main.length).toBeGreaterThanOrEqual(30);
     expect(main.filter((c) => c.effort === 'gentle').length).toBeGreaterThanOrEqual(10);
     expect(new Set(LIBRARY.map(signature)).size).toBe(LIBRARY.length);
@@ -23,7 +23,7 @@ describe('library', () => {
     expect(text('easy-steps')).toEqual(['צעידה במקום, 30 שניות', 'צעידה במקום, 45 שניות + 10 צעדי צד, סך הכול', 'צעידה במקום, 60 שניות + 16 צעדי צד, סך הכול + 10 נגיעות עקב, סך הכול']);
   });
   it('is fully in Hebrew', () => {
-    const all = LIBRARY.flatMap((c) => [c.title, ...c.levels.flat().flatMap((i) => [i, ...i.alternatives]).flatMap((m) => [m.text, m.oneRep, ...m.steps])]);
+    const all = LIBRARY.flatMap((c) => [c.title, ...c.levels.flat().flatMap((i) => [i, ...i.alternatives, ...i.others!]).flatMap((m) => [m.text, m.oneRep, ...m.steps])]);
     expect(all.filter((t) => /[A-Za-z]/.test(t) || !/[א-ת]/.test(t))).toEqual([]);
   });
   it('changes its fingerprint when a count changes', () => {

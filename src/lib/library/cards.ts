@@ -7,7 +7,7 @@ export interface CardSource {
   reserve?: boolean; levels: [L, L, L]; spacing?: { families: Family[]; days: number };
 }
 const c = (id: string, title: string, family: Family, effort: 'gentle' | 'moderate', l1: L, l2: L, l3: L, more: Partial<CardSource> = {}): CardSource =>
-  ({ id, version: 1, title, family, effort, levels: [l1, l2, l3], ...more });
+  ({ id, version: 2, title, family, effort, levels: [l1, l2, l3], ...more });
 
 // PREVIEW CONTENT. No card here has been approved by a fitness professional. Change a card → raise its version.
 export const CARD_SOURCES: CardSource[] = [

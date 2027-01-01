@@ -8,10 +8,10 @@ const setup = (m: Move) => (m.setup.length ? ` _(${m.setup.map((s) => SETUP[s]).
 
 const [command, id, reviewer, ...note] = process.argv.slice(2);
 if (command === 'sheet') {
-  const lines = ['<div dir="rtl">', '', '# דף בדיקה לאימונים', '', '**שום דבר כאן עדיין לא אושר.** איש או אשת מקצוע מוסמכים בתחום הכושר צריכים לבדוק כל תרגיל, כמות, אפשרות קלה יותר וסדר לפני השימוש. הקובץ נוצר עם `npm run content -- sheet`.', ''];
+  const lines = ['<div dir="rtl">', '', '# דף בדיקה לאימונים', '', '**שום דבר כאן עדיין לא אושר.** איש או אשת מקצוע מוסמכים בתחום הכושר צריכים לבדוק כל תרגיל, כמות, אפשרות קלה יותר, תרגיל חלופי וסדר לפני השימוש. הקובץ נוצר עם `npm run content -- sheet`.', ''];
   for (const c of LIBRARY) {
     lines.push(`## ${c.title}${c.reserve ? ' (רזרבה)' : ''}`, '', `\`${c.id}\` · גרסה ${c.version} · ${c.effort === 'gentle' ? 'עדין' : 'בינוני'} · מזהה תוכן \`${contentHash(c)}\``, '');
-    c.levels.forEach((l, i) => { lines.push(`**רמה ${i + 1}**`, '', ...l.map((x) => `- ${x.text}${setup(x)}. קל יותר: ${x.alternatives.map((a) => `${a.text}${setup(a)}`).join('; ')}`), ''); });
+    c.levels.forEach((l, i) => { lines.push(`**רמה ${i + 1}**`, '', ...l.map((x) => `- ${x.text}${setup(x)}. קל יותר: ${x.alternatives.map((a) => `${a.text}${setup(a)}`).join('; ')}. אפשר להחליף ל: ${x.others!.map((a) => `${a.text}${setup(a)}`).join('; ')}`), ''); });
     lines.push('נבדק על ידי: ____________  אישור / שינוי: ____________  תאריך: ____________', '');
   }
   lines.push('## איך עושים כל תרגיל', '');

@@ -3,6 +3,7 @@ import { now } from './clock';
 import type { Db, Q } from './db';
 import { AppError } from './errors';
 import { currentGoal } from './goals';
+import { swapFor } from './library';
 import { totals } from './scoring';
 import { requireMember, type Membership, type Team } from './teams';
 import { isDay, localDay, type Day } from './time';
@@ -37,7 +38,7 @@ function checkItems(challenge: Challenge, level: unknown, items: unknown, all: b
   return want.map((w, i) => {
     const got = items[i] as SavedItem;
     if (got?.exerciseId !== w.exerciseId) throw bad();
-    if (got.alt != null && !w.alternatives.some((a) => a.exerciseId === got.alt)) throw bad();
+    if (got.alt != null && !swapFor(w, got.alt)) throw bad();
     if (all && got.done !== true) throw new AppError(400, 'not_finished', 'קודם סמנו את כל התרגילים.');
     return { exerciseId: w.exerciseId, alt: got.alt ?? null, done: got.done === true };
   });

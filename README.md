@@ -66,6 +66,7 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 
 ## Decisions the brief left open
 
+- **Switching exercises:** every line can be switched on its own, to an easier option or to another exercise for similar work (`src/lib/library/others.ts`). The brief had only easier options; the owner asked for more. Replacements are part of the card, so the same review covers them.
 - **Week start:** weekly scores run Monday to Sunday, as the brief says. Calendars and day pickers show Sunday first, as is usual in Hebrew.
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.

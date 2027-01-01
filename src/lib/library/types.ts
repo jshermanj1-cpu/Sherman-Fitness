@@ -24,7 +24,8 @@ export interface Move {
   exerciseId: string; text: string; target: number; counting: Counting; setup: Setup[]; seated: boolean;
   steps: string[]; oneRep: string;
 }
-export interface Item extends Move { alternatives: Move[] }
+/** `others` is missing only from workouts saved before exercises could be switched. */
+export interface Item extends Move { alternatives: Move[]; others?: Move[] }
 export interface Card {
   id: string; identity: string; version: number; title: string; family: Family; effort: 'gentle' | 'moderate';
   reserve: boolean; levels: [Item[], Item[], Item[]];

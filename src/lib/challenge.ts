@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { now } from './clock';
 import type { Db, Q } from './db';
-import { LIBRARY, contentHash, mains, signature, type Card, type Item } from './library';
+import { LIBRARY, contentHash, mains, signature, withOthers, type Card, type Item } from './library';
 import { selectCard, type Past } from './selection';
 import { addDays, localDay, type Day } from './time';
 
@@ -25,6 +25,8 @@ export async function publishedCards(q: Q, library: Card[] = LIBRARY): Promise<C
 const COLUMNS = 'day, state, version, snapshot, preview, fallback';
 export async function readChallenge(q: Q, teamId: string, day: Day) {
   const [row] = await q.query<Challenge>(`select ${COLUMNS} from daily_challenges where team_id=$1 and day=$2`, [teamId, day]);
+  // An unreviewed workout saved before switching existed gains the choices. A reviewed one stays exactly as approved.
+  if (row?.snapshot && row.preview) row.snapshot = { ...row.snapshot, levels: row.snapshot.levels.map(withOthers) as Snapshot['levels'] };
   return row ?? null;
 }
 

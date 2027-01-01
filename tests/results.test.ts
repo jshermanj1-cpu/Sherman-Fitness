@@ -29,6 +29,33 @@ describe('finishing a workout', () => {
     expect(v.goal.done).toBe(3); expect(v.totals.all).toBe(1);
     expect((await b.get(`t/${pid}/today`)).data.member.level).toBe(3);
   });
+  it('switches one exercise for another, for the same credit, and remembers it', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), body = await captain.finishBody(pid, 3), before = body.items.map((i: any) => i.alt);
+    const line = (await captain.get(`t/${pid}/today`)).data.challenge.snapshot.levels[2][1], other = line.others[0];
+    body.items[1].alt = 'not-an-exercise';
+    expect((await captain.post(`t/${pid}/finish`, body)).status).toBe(400);
+    body.items[1].alt = other.exerciseId; Object.assign(body, { key: 'switched-key' });
+    const done = await captain.post(`t/${pid}/finish`, body);
+    expect(done.data.totals.week).toBe(1);
+    expect(done.data.result.items.map((i: any) => i.alt)).toEqual([before[0], other.exerciseId, before[2]]);
+    const day = (await captain.get(`t/${pid}/progress?month=2027-04`)).data.days[5];
+    expect(day.items.map((i: any) => i.swap)).toEqual([null, 'other', null]); expect(day.items[1].text).toBe(other.text);
+  });
+  it('adds the choices to an unreviewed workout saved without them, but never to a reviewed one', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), full = (await captain.get(`t/${pid}/today`)).data.challenge.snapshot;
+    const old = { ...full, levels: full.levels.map((l: any) => l.map(({ others, ...i }: any) => i)) };
+    const save = (preview: boolean) => db.query('update daily_challenges set snapshot=$1, preview=$2 where team_id=(select id from teams where public_id=$3)', [JSON.stringify(old), preview, pid]);
+    await save(true);
+    expect((await captain.get(`t/${pid}/today`)).data.challenge.snapshot).toEqual(full);
+    const body = await captain.finishBody(pid, 2); body.items[0].alt = full.levels[1][0].others[0].exerciseId;
+    await save(false);
+    expect((await captain.get(`t/${pid}/today`)).data.challenge.snapshot).toEqual(old);
+    expect((await captain.post(`t/${pid}/finish`, body)).status).toBe(400);
+    await save(true);
+    expect((await captain.post(`t/${pid}/finish`, { ...body, key: 'second-key-1' })).status).toBe(200);
+  });
   it('never double-counts a double tap, a retry or a second device', async () => {
     at('2027-04-06T09:00:00Z');
     const { captain, pid } = await newTeam(), body = await captain.finishBody(pid);
@@ -81,7 +108,7 @@ describe('finishing a workout', () => {
     at('2027-04-09T09:00:00Z');
     const { days } = (await captain.get(`t/${pid}/progress`)).data;
     expect(days.slice(4, 10).map((d: any) => d.status)).toEqual(['none', 'unfinished', 'complete', 'missed', 'open', 'none']);
-    expect(days[6].items[0].easier).toBe(true);
+    expect(days[6].items[0].swap).toBe('easier');
   });
 });
 
