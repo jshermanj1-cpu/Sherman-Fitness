@@ -108,13 +108,13 @@ describe('weekly goal', () => {
     const goal = async () => (await captain.get(`t/${pid}/today`)).data.member.goal;
     expect(await goal()).toMatchObject({ target: null, done: 1 });
     at('2027-03-05T09:00:00Z'); await join(invite, 'Three');
-    expect(await goal()).toMatchObject({ target: 4, done: 1 }); // 3 × 2 people × 4 of 7 days, rounded up
+    expect(await goal()).toMatchObject({ target: 3, done: 1 }); // 3 × 2 people × 3 of 7 days, rounded up
     at('2027-03-08T09:00:00Z'); expect(await goal()).toMatchObject({ target: 9, done: 0 });
     await join(invite, 'Four'); expect((await goal()).target).toBe(9);
     await captain.post(`t/${pid}/target`, { target: 20 }); expect((await goal()).target).toBe(9);
     at('2027-03-15T09:00:00Z'); expect((await goal()).target).toBe(20);
     at('2027-03-22T09:00:00Z'); expect((await goal()).target).toBe(12);
-    expect((await captain.get(`t/${pid}/team`)).data.past.map((p: any) => [p.target, p.done])).toEqual([[20, 0], [9, 0], [4, 1]]);
+    expect((await captain.get(`t/${pid}/team`)).data.past.map((p: any) => [p.target, p.done])).toEqual([[20, 0], [9, 0], [3, 1]]);
     expect((await captain.post(`t/${pid}/target`, { target: 0 })).status).toBe(400);
   });
 });

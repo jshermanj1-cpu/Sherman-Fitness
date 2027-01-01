@@ -19,6 +19,7 @@ Open http://localhost:3000. Sign-in codes and reminder emails appear at http://l
 |---|---|
 | `npm test` | Runs all tests. Set `TEST_DATABASE_URL` to run them on PostgreSQL. |
 | `npm run simulate` | Simulates a year of workouts for 20 teams and reports repeats and spacing. |
+| `npm run pictures` | Redraws the picture sheet for the reviewer. |
 | `npm run jobs -- --once` | Runs the scheduled job once against a running site. |
 
 ## Put it online with Vercel
@@ -67,7 +68,11 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 ## Decisions the brief left open
 
 - **Switching exercises:** every line can be switched on its own, to an easier option or to another exercise for similar work (`src/lib/library/others.ts`). The brief had only easier options; the owner asked for more. Replacements are part of the card, so the same review covers them.
-- **Week start:** weekly scores run Monday to Sunday, as the brief says. Calendars and day pickers show Sunday first, as is usual in Hebrew.
+- **Week start:** weeks run Sunday to Saturday. The brief said Monday; the owner changed it. `weekly_goals.monday` keeps its old name and now holds the Sunday. The database setup moves older rows once.
+- **Weekly rest day:** each person can choose one day that neither breaks nor extends their streak. The first choice starts at once; later changes start on Sunday, so a missed day can't be covered afterwards (`src/lib/rest.ts`).
+- **Preferences:** "no floor" and "seated only" pick from the switches already on the card, so nothing unreviewed appears.
+- **Cheers** go only between teammates, for a workout finished today by someone who appears on the board and accepts cheers.
+- **Pictures** are drawn from joint positions in `src/lib/library/pictures.ts`. They are part of what a reviewer approves, so changing one needs a new approval. Run `npm run pictures` afterwards.
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.
 - **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.

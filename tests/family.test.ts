@@ -1,0 +1,95 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { Db } from '@/lib/db';
+import { setMailer, type Mail } from '@/lib/mail';
+import { tick } from '@/lib/reminders';
+import { SCHEMA } from '@/lib/schema';
+import { at, freshDb, join, newTeam, Person, plusSeconds } from './helpers';
+
+let db: Db;
+beforeAll(async () => { db = await freshDb(); });
+const today = async (p: Person, pid: string) => (await p.get(`t/${pid}/today`)).data;
+const team = async (p: Person, pid: string) => (await p.get(`t/${pid}/team`)).data;
+const me = (p: Person, pid: string, body: object) => p.post(`t/${pid}/me`, body);
+
+describe('weekly rest day', () => {
+  it('starts today, protects the streak, and appears in the calendar', async () => {
+    at('2027-03-04T09:00:00Z'); const { captain, pid } = await newTeam(); // Thursday
+    expect((await me(captain, pid, { restDay: 6 })).status).toBe(200);
+    await captain.finish(pid); at('2027-03-05T09:00:00Z'); await captain.finish(pid);
+    at('2027-03-06T09:00:00Z'); expect((await today(captain, pid)).member).toMatchObject({ weeklyRest: true, totals: { streak: 2 } });
+    at('2027-03-07T09:00:00Z'); expect((await captain.finish(pid)).data.totals).toMatchObject({ streak: 3, best: 3, week: 1, all: 3 });
+    expect((await today(captain, pid)).member.weeklyRest).toBe(false);
+    expect((await captain.get(`t/${pid}/progress`)).data.days.slice(3, 7).map((d: any) => d.status)).toEqual(['complete', 'complete', 'weekly', 'complete']);
+    await me(captain, pid, { visible: true }); expect((await team(captain, pid)).boards.streak[0].streak).toBe(3);
+  });
+  it('can’t be moved to cover a missed day', async () => {
+    at('2027-03-08T09:00:00Z'); const { captain, pid } = await newTeam(); // Monday
+    const rest = async () => (await captain.get(`t/${pid}/me`)).data.rest;
+    await me(captain, pid, { restDay: 6 }); await me(captain, pid, { restDay: 5 }); expect(await rest()).toEqual({ now: 5, next: null }); // corrected the same day
+    await captain.finish(pid); at('2027-03-10T09:00:00Z');
+    await me(captain, pid, { restDay: 2 }); expect(await rest()).toEqual({ now: 5, next: { weekday: 2 } });
+    expect((await today(captain, pid)).member.totals.streak).toBe(0);
+    await me(captain, pid, { restDay: null }); await me(captain, pid, { restDay: 3 }); expect((await today(captain, pid)).member.weeklyRest).toBe(false);
+    at('2027-03-14T09:00:00Z'); expect(await rest()).toEqual({ now: 3, next: null });
+    expect((await me(captain, pid, { restDay: 8 })).status).toBe(400);
+  });
+  it('stops personal reminders on that day only', async () => {
+    at('2027-03-04T09:00:00Z'); const own = await freshDb(), { invite, pid } = await newTeam(), ann = await join(invite, 'Ann'), sent: Mail[] = [];
+    await me(ann, pid, { restDay: 5 }); await ann.post(`t/${pid}/reminder`, { enabled: true, days: [1, 2, 3, 4, 5, 6, 7], time: '08:00', zone: 'Europe/London' });
+    setMailer(async (m) => { sent.push(m); });
+    at('2027-03-05T08:01:00Z'); await tick(own); expect(sent).toHaveLength(0); at('2027-03-06T08:01:00Z'); await tick(own); expect(sent).toHaveLength(1);
+    db = await freshDb();
+  });
+});
+
+describe('cheers', () => {
+  it('go once to a teammate on the board who finished today, and can be taken back', async () => {
+    at('2027-03-09T09:00:00Z'); const { captain, invite, pid } = await newTeam(), ann = await join(invite, 'Ann', true), shy = await join(invite, 'Shy');
+    const idOf = async (name: string) => (await team(captain, pid)).captain.members.find((m: any) => m.nickname === name).id;
+    const annId = await idOf('Ann'), cheer = (p: Person, member: string, on = true) => p.post(`t/${pid}/cheer`, { member, on });
+    expect((await cheer(captain, annId)).data.error.code).toBe('no_cheer'); // not finished yet
+    await ann.finish(pid); await shy.finish(pid);
+    expect((await team(shy, pid)).finished).toEqual([{ id: annId, nickname: 'Ann', cheerable: true, cheers: 0, mine: false, you: false }]);
+    expect((await cheer(captain, annId)).data[0]).toMatchObject({ cheers: 1, mine: true }); expect((await cheer(captain, annId)).data[0].cheers).toBe(1);
+    await cheer(shy, annId);
+    expect((await today(ann, pid)).member.cheers).toEqual({ names: [], more: 2 }); // neither sender is on the board
+    await me(captain, pid, { visible: true }); expect((await today(ann, pid)).member.cheers).toEqual({ names: ['Sam'], more: 1 });
+    expect((await cheer(captain, annId, false)).data[0]).toMatchObject({ cheers: 1, mine: false });
+    expect((await cheer(ann, annId)).status).toBe(409); expect((await cheer(captain, await idOf('Shy'))).status).toBe(409);
+    await me(ann, pid, { cheerable: false });
+    expect((await cheer(captain, annId)).status).toBe(409); expect((await team(captain, pid)).finished[0]).toMatchObject({ cheerable: false, cheers: 0 }); expect((await today(ann, pid)).member.cheers).toEqual({ names: [], more: 0 });
+    const outsider = new Person(); await outsider.signIn(); expect((await cheer(outsider, annId)).status).toBe(403);
+    at('2027-03-10T09:00:00Z'); expect((await team(captain, pid)).finished).toEqual([]);
+  });
+});
+
+it('remembers preferences and celebrations, also after leaving and coming back', async () => {
+  at('2027-03-09T09:00:00Z'); const { invite, pid } = await newTeam(), ann = await join(invite, 'Ann');
+  expect((await ann.finish(pid)).data.milestone).toEqual({ kind: 'first', all: 1 });
+  expect((await me(ann, pid, { prefer: 'handstands' })).status).toBe(400);
+  await me(ann, pid, { prefer: 'seated', celebrate: false });
+  expect((await today(ann, pid)).member).toMatchObject({ prefer: 'seated', milestone: null });
+  plusSeconds(60); await ann.post(`t/${pid}/leave`); plusSeconds(60); await ann.post('join', { token: invite, nickname: 'Ann' });
+  expect((await ann.get(`t/${pid}/me`)).data).toMatchObject({ prefer: 'seated', celebrate: false, cheerable: true });
+});
+
+it('prepares last week’s summary for the captain, without names', async () => {
+  at('2027-03-04T09:00:00Z'); const { captain, invite, pid } = await newTeam(), ann = await join(invite, 'Ann', true);
+  await ann.finish(pid); at('2027-03-06T09:00:00Z'); await ann.finish(pid); await captain.finish(pid);
+  expect((await team(captain, pid)).captain.lastWeek).toBeNull();
+  at('2027-03-07T09:00:00Z'); const w = (await team(captain, pid)).captain.lastWeek;
+  expect(w.start).toBe('2027-02-28'); expect(w.text).toContain('עשינו יחד 3 אימונים. היעד שלנו היה 3.'); expect(w.text).toContain('★ הגענו ליעד!'); expect(w.text).toContain(`/t/${pid}`); expect(w.text).not.toContain('Ann');
+  expect((await team(ann, pid)).captain).toBeNull();
+  at('2027-03-14T09:00:00Z'); expect((await team(captain, pid)).captain.lastWeek.text).toContain('שבוע חדש, התחלה חדשה');
+});
+
+it('moves goals saved for Monday weeks to Sunday, once', async () => {
+  at('2027-03-02T09:00:00Z'); const { captain, pid } = await newTeam();
+  const id = (await db.query<{ id: string }>('select id from teams where public_id=$1', [pid]))[0].id;
+  await db.query(`insert into weekly_goals(team_id, monday, target, member_count) values ($1,'2027-03-08',7,1),($1,'2027-03-15',8,1)`, [id]);
+  await db.query(`update teams set next_target=9, next_target_week='2027-03-22' where id=$1`, [id]);
+  for (const _ of [1, 2]) for (const s of SCHEMA.split(';').filter((x) => x.trim())) await db.query(s);
+  expect((await db.query('select monday, target from weekly_goals where team_id=$1 order by monday', [id])).map((r) => [r.monday, r.target])).toEqual([['2027-03-07', 7], ['2027-03-14', 8]]);
+  at('2027-03-16T09:00:00Z'); expect((await today(captain, pid)).member.goal.target).toBe(8);
+  at('2027-03-22T09:00:00Z'); expect((await today(captain, pid)).member.goal.target).toBe(9);
+});

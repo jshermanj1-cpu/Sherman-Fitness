@@ -2,12 +2,14 @@ import { now } from './clock';
 import { isUniqueViolation, type Db, type Q } from './db';
 import { AppError } from './errors';
 import { ensureGoal } from './goals';
+import { type Prefer } from './library/prefer';
 import { cleanNickname, cleanTeamName, normalName, suggestName } from './names';
+import { setRestDay } from './rest';
 import { appUrl, digest, token } from './secrets';
 import { isZone, localDay } from './time';
 
 export interface Team { id: string; public_id: string; name: string; zone: string; status: 'active' | 'closed'; created_at: Date; next_target: number | null; next_target_week: string | null }
-export interface Membership { id: string; team_id: string; account_id: string; role: 'member' | 'captain'; nickname: string; visible: boolean; preferred_level: 1 | 2 | 3; joined_at: Date }
+export interface Membership { id: string; team_id: string; account_id: string; role: 'member' | 'captain'; nickname: string; visible: boolean; preferred_level: 1 | 2 | 3; joined_at: Date; prefer: Prefer; celebrate: boolean; cheerable: boolean }
 const INVITE_DAYS = 7;
 
 export async function teamByLink(q: Q, pid: string): Promise<Team> {
@@ -35,9 +37,9 @@ export const teamsFor = (q: Q, accountId: string) => q.query<{ pid: string; name
 async function addMember(q: Q, teamId: string, accountId: string, role: string, rawName: unknown, visible: unknown) {
   const nickname = cleanNickname(rawName);
   await assertFree(q, teamId, nickname);
-  const [old] = await q.query<{ preferred_level: number }>('select preferred_level from memberships where team_id=$1 and account_id=$2 order by joined_at desc limit 1', [teamId, accountId]);
-  await q.query('insert into memberships(team_id, account_id, role, nickname, name_norm, visible, preferred_level, joined_at) values ($1,$2,$3,$4,$5,$6,$7,$8)',
-    [teamId, accountId, role, nickname, normalName(nickname), visible === true, old?.preferred_level ?? 1, now()]);
+  const [old] = await q.query<Membership>('select * from memberships where team_id=$1 and account_id=$2 order by joined_at desc limit 1', [teamId, accountId]);
+  await q.query('insert into memberships(team_id, account_id, role, nickname, name_norm, visible, preferred_level, joined_at, prefer, celebrate, cheerable) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+    [teamId, accountId, role, nickname, normalName(nickname), visible === true, old?.preferred_level ?? 1, now(), old?.prefer ?? null, old?.celebrate ?? true, old?.cheerable ?? true]);
 }
 async function assertFree(q: Q, teamId: string, nickname: string, exceptId?: string) {
   const rows = await q.query<{ id: string; name_norm: string }>('select id, name_norm from memberships where team_id=$1 and left_at is null', [teamId]);
@@ -111,7 +113,7 @@ export async function joinTeam(db: Db, accountId: string | undefined, secret: un
   }
 }
 
-export async function updateMe(db: Db, pid: string, accountId: string | undefined, input: { nickname?: unknown; level?: unknown; visible?: unknown }) {
+export async function updateMe(db: Db, pid: string, accountId: string | undefined, input: { nickname?: unknown; level?: unknown; visible?: unknown; prefer?: unknown; restDay?: unknown; celebrate?: unknown; cheerable?: unknown }) {
   try {
     await db.tx(async (q) => {
       const { team, member } = await requireMember(q, pid, accountId, { lock: true });
@@ -124,7 +126,12 @@ export async function updateMe(db: Db, pid: string, accountId: string | undefine
         if (![1, 2, 3].includes(input.level as number)) throw new AppError(400, 'bad_level', 'בחרו רמה 1, 2 או 3.');
         await q.query('update memberships set preferred_level=$2 where id=$1', [member.id, input.level]);
       }
-      if (input.visible !== undefined) await q.query('update memberships set visible=$2 where id=$1', [member.id, input.visible === true]);
+      for (const k of ['visible', 'celebrate', 'cheerable'] as const) if (input[k] !== undefined) await q.query(`update memberships set ${k}=$2 where id=$1`, [member.id, input[k] === true]);
+      if (input.prefer !== undefined) {
+        if (input.prefer !== null && input.prefer !== 'no_floor' && input.prefer !== 'seated') throw new AppError(400, 'bad_preference', 'בחרו העדפה מהרשימה.');
+        await q.query('update memberships set prefer=$2 where id=$1', [member.id, input.prefer]);
+      }
+      if (input.restDay !== undefined) await setRestDay(q, team.id, accountId!, input.restDay, localDay(now(), team.zone));
     });
   } catch (e) { nameRace(e); }
 }

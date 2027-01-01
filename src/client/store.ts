@@ -9,6 +9,8 @@ export interface Work {
   /** Identifies one Finish tap through every retry. */
   key?: string;
   unsaved?: boolean;
+  /** The exercise preference these switches came from. */
+  prefer?: string | null;
 }
 const PREFIX = 'td:w:';
 const name = (who: string, pid: string, day: string) => `${PREFIX}${who}:${pid}:${day}`;

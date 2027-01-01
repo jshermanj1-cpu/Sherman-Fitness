@@ -1,4 +1,5 @@
 import { accountFor, requestCode, SESSION_COOKIE, SESSION_DAYS, signOut, verifyCode, type Account } from '@/lib/auth';
+import { cheer } from '@/lib/cheers';
 import { getDb, type Db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
 import { setNextTarget } from '@/lib/goals';
@@ -29,6 +30,7 @@ export const routes: Record<string, Handler> = {
   'POST t/:pid/rest': (c) => markRest(c.db, c.pid, c.id, c.body),
   'POST t/:pid/undo': (c) => undo(c.db, c.pid, c.id, c.body),
   'GET t/:pid/team': (c) => teamView(c.db, c.pid, c.id),
+  'POST t/:pid/cheer': (c) => cheer(c.db, c.pid, c.id, c.body),
   'GET t/:pid/progress': (c) => progressView(c.db, c.pid, c.id, c.url.searchParams.get('month')),
   'GET t/:pid/me': (c) => meView(c.db, c.pid, c.me ?? undefined),
   'POST t/:pid/me': (c) => ok(updateMe(c.db, c.pid, c.id, c.body)),

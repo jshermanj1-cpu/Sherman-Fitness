@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { TeamView } from '@/lib/views';
 import { api, words } from './api';
-import { Copy, Dialog, days, Nav, Notice, ReminderForm, workouts } from './ui';
+import { Copy, Dialog, days, Nav, Notice, ReminderForm, ReportProblem, workouts } from './ui';
 
 const FILTERS = [['week', 'השבוע'], ['all', 'כל האימונים'], ['streak', 'רצף נוכחי'], ['best', 'הרצף הכי ארוך']] as const;
 type Filter = (typeof FILTERS)[number][0];
@@ -24,6 +24,7 @@ export function Team({ initial, todayLink }: { initial: TeamView; todayLink: str
           <div className="bar" role="progressbar" aria-label="יעד הקבוצה" aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={Math.min(goal.done, goal.target)} aria-valuetext={`${goal.done} מתוך ${goal.target} אימונים`}><span style={{ width: `${Math.min(100, (goal.done / goal.target) * 100)}%` }} /></div>
           <p>{reached ? <strong className="gold">★ הגעתם ליעד!</strong> : `נשארו עוד ${workouts(goal.target - goal.done)}`}</p></>}
       </section>
+      <Finished pid={pid} people={v.finished} onChange={(finished) => setV({ ...v, finished })} />
       <section>
         <h2>לוח הקבוצה</h2>
         <fieldset className="filters"><legend className="sr">מיון הלוח לפי</legend>{FILTERS.map(([id, label]) => <label key={id}><input type="radio" name="board" checked={f === id} onChange={() => setF(id)} /><span>{label}</span></label>)}</fieldset>
@@ -33,10 +34,21 @@ export function Team({ initial, todayLink }: { initial: TeamView; todayLink: str
         {!me.visible ? <div className="card private"><p className="muted">השורה הזו גלויה רק לך.</p><p><strong><bdi>{me.nickname}</bdi></strong></p><p>{workouts(me.week)} השבוע · {me.all} בסך הכול<br />רצף נוכחי: {days(me.streak)} · הכי ארוך: {days(me.best)}</p></div>
           : !rows.some((r) => r.you) && rows.length > 0 && <p className="muted">תופיעו כאן אחרי האימון הבא.</p>}
       </section>
-      <details><summary>איך סופרים</summary><ul><li>אימון אחד שהושלם ביום נספר כאחד, בכל רמה. גם תרגיל שהחלפתם נספר אותו דבר.</li><li>סבבים נוספים ומהירות לא מוסיפים כלום.</li><li>השבוע בספירה מתחיל ביום שני. הרצף ממשיך משבוע לשבוע.</li><li>הרצף הוא מספר הימים ברצף שבהם סיימתם אימון. יום מנוחה או יום בלי אימון קוטע אותו כשהיום נסגר.</li><li>כל חברי הקבוצה נספרים ליעד, גם מי שהתוצאות שלהם פרטיות.</li></ul></details>
-      {v.past.length > 0 && <details><summary>שבועות קודמים</summary><ul>{v.past.map((p) => <li key={p.monday}>השבוע של {new Date(`${p.monday}T12:00:00Z`).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', timeZone: 'UTC' })}: {p.done} מתוך {p.target}{p.done >= p.target ? ' ★ הגעתם ליעד' : ''}</li>)}</ul></details>}
+      <details><summary>איך סופרים</summary><ul><li>אימון אחד שהושלם ביום נספר כאחד, בכל רמה. גם תרגיל שהחלפתם נספר אותו דבר.</li><li>סבבים נוספים ומהירות לא מוסיפים כלום.</li><li>השבוע בספירה מתחיל ביום ראשון. הרצף ממשיך משבוע לשבוע.</li><li>הרצף הוא מספר הימים ברצף שבהם סיימתם אימון. יום מנוחה או יום בלי אימון קוטע אותו כשהיום נסגר, חוץ מיום המנוחה הקבוע שכל אחד יכול לבחור במסך ”אני“.</li><li>כל חברי הקבוצה נספרים ליעד, גם מי שהתוצאות שלהם פרטיות.</li></ul></details>
+      {v.past.length > 0 && <details><summary>שבועות קודמים</summary><ul>{v.past.map((p) => <li key={p.start}>השבוע של {new Date(`${p.start}T12:00:00Z`).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', timeZone: 'UTC' })}: {p.done} מתוך {p.target}{p.done >= p.target ? ' ★ הגעתם ליעד' : ''}</li>)}</ul></details>}
       {v.captain && <Captain v={v} c={v.captain} todayLink={todayLink} reload={reload} />}
+      <ReportProblem page="הקבוצה" />
     </main><Nav pid={pid} on="team" /></>);
+}
+
+function Finished({ pid, people, onChange }: { pid: string; people: TeamView['finished']; onChange: (p: TeamView['finished']) => void }) {
+  const [busy, setBusy] = useState(''), [error, setError] = useState('');
+  const send = async (id: string, on: boolean) => { setBusy(id); setError(''); try { onChange(await api(`t/${pid}/cheer`, { member: id, on })); } catch (e) { setError(words(e)); } setBusy(''); };
+  return <section className="card"><h2>סיימו היום</h2>{error && <Notice kind="error">{error}</Notice>}
+    {people.length ? <ul className="finished">{people.map((p) => <li key={p.id}><span><b aria-hidden="true">✓</b> <bdi>{p.nickname}</bdi>{p.you && ' (אני)'}</span>
+      {p.you || !p.cheerable ? p.cheers > 0 && <span className="cheers">👏 {p.cheers}</span>
+        : <button type="button" className={`btn cheer${p.mine ? ' on' : ''}`} aria-pressed={p.mine} disabled={busy === p.id} onClick={() => send(p.id, !p.mine)}>👏{p.cheers > 0 && ` ${p.cheers}`}<span className="sr"> כל הכבוד ל{p.nickname}</span></button>}</li>)}</ul>
+      : <p className="muted">עדיין אין כאן אף אחד היום.</p>}</section>;
 }
 
 export function InviteLink({ teamName, url }: { teamName: string; url: string }) {
@@ -55,6 +67,7 @@ function Captain({ v, c, todayLink, reload }: { v: TeamView; c: NonNullable<Team
     {c.failed && <Notice kind="error">לא הצלחנו לשלוח את מייל התזכורת. ההודעה של היום עדיין מוכנה לשיתוף כאן למטה.</Notice>}
     {error && <Notice kind="error">{error}</Notice>}{said && <Notice kind="good">{said}</Notice>}
     <div className="card"><h3>ההודעה של היום</h3><p>בדקו אותה ושלחו לקבוצת ה-WhatsApp.</p><Link className="btn" href={`/t/${pid}/share`}>שיתוף האימון של היום</Link></div>
+    {c.lastWeek && <div className="card"><h3>סיכום השבוע שעבר</h3><p>מספרים בלבד, בלי שמות. מתאים לשליחה ביום ראשון.</p><blockquote>{c.lastWeek.text}</blockquote><a className="btn second" href={`https://wa.me/?text=${encodeURIComponent(c.lastWeek.text)}`} target="_blank" rel="noopener noreferrer">שליחה ב-WhatsApp</a><Copy text={c.lastWeek.text} label="העתקת הסיכום" className="btn quiet" /></div>}
     <div className="card"><h3>הצטרפות לקבוצה</h3><p>רק לחברים חדשים. שלחו כשמישהו חדש מגיע. לא לנעוץ.</p>
       {invite ? <InviteLink teamName={v.team.name} url={invite} /> : <button type="button" className="btn second" disabled={busy} onClick={async () => { const r = await run('invite', {}); if (r) setInvite(r.url); }}>יצירת קישור הצטרפות</button>}
       {c.invites > 0 && <button type="button" className="btn quiet" onClick={() => setAsk('replace')}>כיבוי קישורי ההצטרפות הפעילים ({c.invites})</button>}</div>

@@ -4,7 +4,8 @@ import type { Db, Q } from './db';
 import { AppError } from './errors';
 import { currentGoal } from './goals';
 import { swapFor } from './library';
-import { totals } from './scoring';
+import { restRows, skipped } from './rest';
+import { milestone, totals } from './scoring';
 import { requireMember, type Membership, type Team } from './teams';
 import { isDay, localDay, type Day } from './time';
 
@@ -18,13 +19,18 @@ export async function readResult(q: Q, teamId: string, accountId: string, day: D
 export async function pausedDays(q: Q, teamId: string) {
   return new Set((await q.query<{ day: Day }>(`select day from daily_challenges where team_id=$1 and state <> 'active'`, [teamId])).map((r) => r.day));
 }
-export async function memberTotals(q: Q, team: Team, accountId: string) {
+async function personal(q: Q, team: Team, accountId: string) {
   const days = await q.query<{ day: Day }>(`select day from daily_results where team_id=$1 and account_id=$2 and state='complete'`, [team.id, accountId]);
-  return totals(days.map((d) => d.day), await pausedDays(q, team.id), localDay(now(), team.zone));
+  const done = days.map((d) => d.day), today = localDay(now(), team.zone);
+  const off = skipped(await pausedDays(q, team.id), (await restRows(q, team.id, accountId)).get(accountId));
+  return { totals: totals(done, off, today), milestone: milestone(done, off, today) };
 }
+export const memberTotals = async (q: Q, team: Team, accountId: string) => (await personal(q, team, accountId)).totals;
 /** What the screen needs after any change: result, personal totals and team goal from the same moment. */
 export async function standing(q: Q, team: Team, accountId: string, day: Day) {
-  return { day, result: await readResult(q, team.id, accountId, day), totals: await memberTotals(q, team, accountId), goal: await currentGoal(q, team) };
+  const [m] = await q.query<{ celebrate: boolean }>('select celebrate from memberships where team_id=$1 and account_id=$2 and left_at is null', [team.id, accountId]);
+  const mine = await personal(q, team, accountId);
+  return { day, result: await readResult(q, team.id, accountId, day), totals: mine.totals, milestone: m?.celebrate ? mine.milestone : null, goal: await currentGoal(q, team) };
 }
 
 const closed = () => new AppError(409, 'day_closed', 'האימון של אתמול נסגר. האימון החדש מוכן.');

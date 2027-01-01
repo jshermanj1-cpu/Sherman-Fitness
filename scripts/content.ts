@@ -14,7 +14,7 @@ if (command === 'sheet') {
     c.levels.forEach((l, i) => { lines.push(`**רמה ${i + 1}**`, '', ...l.map((x) => `- ${x.text}${setup(x)}. קל יותר: ${x.alternatives.map((a) => `${a.text}${setup(a)}`).join('; ')}. אפשר להחליף ל: ${x.others!.map((a) => `${a.text}${setup(a)}`).join('; ')}`), ''); });
     lines.push('נבדק על ידי: ____________  אישור / שינוי: ____________  תאריך: ____________', '');
   }
-  lines.push('## איך עושים כל תרגיל', '');
+  lines.push('## איך עושים כל תרגיל', '', 'בתמונות מתחילים מימין ומסיימים משמאל. מה שזז צבוע בכחול.', '', '![כל התרגילים](exercise-pictures.png)', '');
   for (const e of Object.values(EXERCISES)) lines.push(`**${e.name}**`, '', ...e.steps.map((s, i) => `${i + 1}. ${s}`), '', `ספירה: ${e.oneRep}`, '');
   lines.push('</div>', '');
   writeFileSync('docs/CONTENT-REVIEW.md', lines.join('\n'));

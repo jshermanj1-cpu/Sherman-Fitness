@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LIBRARY, cardProblems, contentHash, mains, signature, type Card } from '@/lib/library';
+import { EXERCISES, LIBRARY, cardProblems, contentHash, mains, signature, swapFor, type Card } from '@/lib/library';
+import { frames, PICTURES } from '@/lib/library/pictures';
+import { fits, preferred } from '@/lib/library/prefer';
 import { selectCard, type Past } from '@/lib/selection';
 import { seeded, simulate } from '@/lib/simulate';
 import { addDays } from '@/lib/time';
@@ -10,6 +12,16 @@ const ago = (n: number) => addDays(today, -n);
 const main = LIBRARY.filter((c) => !c.reserve);
 
 describe('library', () => {
+  it('has a picture for every exercise, and a changed picture needs a new review', () => {
+    expect(Object.keys(EXERCISES).filter((id) => !frames(id).length || frames(id).flat().some((s) => /NaN|undefined/.test(s.d)))).toEqual([]);
+    const before = contentHash(LIBRARY[0]), pose = PICTURES['push-up'].poses[0], was = pose.hip;
+    pose.hip = [1, 1]; const after = contentHash(LIBRARY[0]); pose.hip = was;
+    expect(after).not.toBe(before); expect(contentHash(LIBRARY[0])).toBe(before);
+  });
+  it('suits every preference at every level', () => {
+    for (const p of ['no_floor', 'seated'] as const) for (const i of LIBRARY.flatMap((c) => c.levels.flat())) expect(fits(swapFor(i, preferred(i, p)) ?? i, p), `${p} ${i.exerciseId}`).toBe(true);
+    expect(LIBRARY.flatMap((c) => c.levels.flat()).every((i) => preferred(i, null) === null)).toBe(true);
+  });
   it('has enough complete cards, and every line has an easier option off the floor and other exercises to switch to', () => {
     expect(main.length).toBeGreaterThanOrEqual(30);
     expect(main.filter((c) => c.effort === 'gentle').length).toBeGreaterThanOrEqual(10);

@@ -2,19 +2,21 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { preferred } from '@/lib/library/prefer';
 import type { Item, Move } from '@/lib/library/types';
 import type { SavedItem } from '@/lib/results';
 import type { TodayView } from '@/lib/views';
 import { api, ApiError, OfflineError, words } from './api';
 import { JoinFlow } from './Join';
+import { Picture } from './Picture';
 import { dropOld, newKey, readWork, writeWork, type Timer, type Work } from './store';
-import { Copy, Dialog, LEVELS, Nav, Notice, days, exercises, workouts, zoneName } from './ui';
+import { Copy, Dialog, LEVELS, Nav, Notice, ReportProblem, days, exercises, workouts, zoneName } from './ui';
 
 type Level = 1 | 2 | 3;
 const SETUP = { floor: 'מקום על הרצפה', wall: 'קיר פנוי', chair: 'כיסא יציב', counter: 'משטח מטבח יציב' };
 const fresh = (v: TodayView, level: Level): Work => {
-  const n = v.challenge.snapshot?.levels[level - 1].length ?? 0;
-  return { version: v.challenge.version, level, started: false, checks: Array(n).fill(false), subs: Array(n).fill(null), timers: {}, finished: false };
+  const list = v.challenge.snapshot?.levels[level - 1] ?? [], prefer = v.member?.prefer ?? null;
+  return { version: v.challenge.version, level, started: false, checks: list.map(() => false), subs: list.map((i) => preferred(i, prefer)), timers: {}, finished: false, prefer };
 };
 const chosen = (item: Item, sub: string | null): Move => [...item.alternatives, ...(item.others ?? [])].find((a) => a.exerciseId === sub) ?? item;
 const needs = (moves: Move[]) => [...new Set(moves.flatMap((m) => m.setup))].map((s) => SETUP[s]);
@@ -71,6 +73,8 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       if (r.state === 'complete' || r.state === 'rest') w = null;
       else if (!w && r.level && r.items.length) w = fromSaved(v, r.level, r.items);
     }
+    // A preference changed since this list was made applies until the workout starts.
+    if (w && v.member && !w.started && (w.prefer ?? null) !== v.member.prefer) w = fresh(v, w.level);
     const next = w ?? fresh(v, v.member?.level ?? 1);
     setView(v); setWorkState(next); if (w) writeWork(me, p, v.day, next); setReady(true);
     return expired;
@@ -118,6 +122,7 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
   const active = challenge.state === 'active' && !complete && !guestDone && state !== 'rest';
   const closing = new Date(view.resetsAt).getTime() - (Date.now() + skew) < 20 * 60_000;
   const need = needs(items.map((i, n) => chosen(i, work.subs[n])));
+  const from = member?.cheers, cheers = from && (from.names.length ? `קיבלת 👏 מ: ${list([...from.names, ...(from.more ? [`עוד ${from.more}`] : [])])}` : from.more ? `קיבלת ${from.more} 👏` : '');
   const goalLine = goal && (goal.target === null ? `${workouts(goal.done)} של הקבוצה עד עכשיו. היעד הראשון ייקבע הלילה.` : goal.done >= goal.target ? `הגעתם ליעד! ${workouts(goal.done)} השבוע (היעד: ${goal.target}).` : `${goal.done} מתוך ${goal.target} אימונים השבוע`);
 
   return (<>
@@ -132,9 +137,12 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       {challenge.state !== 'active' && !complete && <section className="card"><h1>יום מנוחה לכולם</h1><p>אין אימון היום. הרצפים מושהים, כך שאף אחד לא מאבד את שלו. אימון חדש מחכה מחר.</p></section>}
 
       {complete && <section className="card done">
+        {member!.milestone && <Confetti />}
         <p className="tick" aria-hidden="true">✓</p>
         <h1 ref={doneRef} tabIndex={-1}>סיימת להיום, <bdi>{member!.nickname}</bdi>.</h1>
-        <p className="big">{totals!.week === 1 ? 'זה האימון הראשון שלך השבוע.' : `כבר ${workouts(totals!.week)} השבוע.`}</p>
+        {member!.milestone && <p className="party">{party(member!.milestone)}</p>}
+        {cheers && <p className="cheered">{cheers}</p>}
+        {member!.milestone?.kind !== 'first' && <p className="big">{totals!.week === 1 ? 'זה האימון הראשון שלך השבוע.' : `כבר ${workouts(totals!.week)} השבוע.`}</p>}
         <p>{goal!.target === null ? goalLine : goal!.done >= goal!.target ? <><strong className="gold">הגעתם ליעד!</strong> הקבוצה השלימה {workouts(goal!.done)} השבוע.</> : `הקבוצה ב-${goal!.done} מתוך ${goal!.target}.`}</p>
         <Link className="btn" href={`/t/${pid}/team`}>לקבוצה</Link>
         <button type="button" className="btn second" onClick={() => setDialog('share')}>שיתוף התוצאה שלי</button>
@@ -158,12 +166,13 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       {active && <>
         <h1 ref={workRef} tabIndex={-1}>{challenge.snapshot!.title}</h1>
         <p className="muted">סבב אחד · {need.length ? `צריך ${list(need)}` : 'בלי ציוד'}</p>
+        {member?.weeklyRest && !work.started && <Notice>היום יום המנוחה הקבוע שלך. הרצף נשמר גם בלי אימון, ואם בא לך להתאמן, זה ייספר.</Notice>}
         <fieldset className="levels"><legend className="sr">בחירת רמה</legend>
           {([1, 2, 3] as const).map((l) => <label key={l}><input type="radio" name="level" checked={work.level === l} disabled={!ready} onChange={() => pickLevel(l)} /><span><b>רמה {l}</b><small>{LEVELS[l]}</small></span></label>)}
         </fieldset>
         {work.started && <p className="count" role="status">הושלמו {work.checks.length - left} מתוך {work.checks.length}</p>}
         <ol className="moves" aria-label={`התרגילים ברמה ${work.level}`}>
-          {items.map((item, n) => <MoveRow key={`${work.level}-${item.exerciseId}`} item={item} sub={work.subs[n]} started={work.started} done={work.checks[n]} next={work.started && n === next} timer={work.timers[n]}
+          {items.map((item, n) => <MoveRow key={`${work.level}-${item.exerciseId}`} item={item} sitting={member?.prefer === 'seated'} sub={work.subs[n]} auto={!!member?.prefer && work.subs[n] === preferred(item, member.prefer)} started={work.started} done={work.checks[n]} next={work.started && n === next} timer={work.timers[n]}
             onTimer={(t) => setWork({ ...work, timers: { ...work.timers, [n]: t } })} onSwap={() => setDialog({ swap: n })}
             onCheck={() => setWork({ ...work, checks: work.checks.map((c, i) => (i === n ? !c : c)) })} />)}
         </ol>
@@ -183,6 +192,7 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       </>}
       {member && !complete && goalLine && <Link className="goal-link" href={`/t/${pid}/team`}><span>{goalLine}</span><span aria-hidden="true">‹</span></Link>}
       {member && totals && totals.week === 0 && totals.all > 0 && totals.streak === 0 && active && !work.started && <p className="muted center">טוב שחזרת. בחרו רמה להיום.</p>}
+      <ReportProblem page="האימון של היום" />
     </main>
     {member && <Nav pid={pid} on="today" />}
 
@@ -191,14 +201,14 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       <p>בטלפון הזה זה יוצא <strong>{new Date(view.resetsAt).toLocaleString('he-IL', { weekday: 'long', hour: 'numeric', minute: '2-digit' })}</strong>.</p></Dialog>}
     {dialog === 'join' && <Dialog title={invite ? `הצטרפות אל ${team.name}` : 'התחברות'} onClose={() => setDialog(null)}><JoinFlow invite={invite} signedIn={view.signedIn} pid={pid} onDone={joined} /></Dialog>}
     {dialog === 'rest' && <Dialog title="לקחת יום מנוחה?" onClose={() => setDialog(null)}>
-      <p>יום מנוחה לא מוסיף אימון לתוצאה. {totals!.streak > 0 ? `הרצף שלך (${days(totals!.streak)}) ייקטע כשהיום ייסגר.` : 'אין לך כרגע רצף להפסיד.'}</p><p>אפשר לשנות את דעתכם עד סוף היום.</p>
+      <p>יום מנוחה לא מוסיף אימון לתוצאה. {member!.weeklyRest ? 'היום יום המנוחה הקבוע שלך, אז הרצף נשמר.' : totals!.streak > 0 ? `הרצף שלך (${days(totals!.streak)}) ייקטע כשהיום ייסגר.` : 'אין לך כרגע רצף להפסיד.'}</p><p>אפשר לשנות את דעתכם עד סוף היום.</p>
       <button type="button" className="btn" disabled={busy} onClick={() => act('rest', {}, () => {})}>נחים היום</button><button type="button" className="btn second" onClick={() => setDialog(null)}>משאירים את האימון</button></Dialog>}
     {dialog === 'undo' && <Dialog title="לבטל את האימון של היום?" onClose={() => setDialog(null)}>
       <p>הוא יירד מהספירה שלך ושל הקבוצה. הרשימה תחזור, ואפשר לסיים שוב היום.</p>
       <button type="button" className="btn" disabled={busy} onClick={() => act('undo', {}, (r) => setWork(fromSaved(view, r.result.level, r.result.items)))}>לבטל</button><button type="button" className="btn second" onClick={() => setDialog(null)}>להשאיר</button></Dialog>}
     {dialog === 'share' && <ShareResult text={`סיימתי את האתגר של היום עם ${team.name}. ${totals!.week === 1 ? 'האימון הראשון שלי השבוע!' : `כבר ${workouts(totals!.week)} השבוע!`}`} onClose={() => setDialog(null)} />}
     {dialog && typeof dialog === 'object' && 'level' in dialog && <Dialog title={`לעבור לרמה ${dialog.level}?`} onClose={() => setDialog(null)}>
-      <ul className="preview-list">{challenge.snapshot!.levels[dialog.level - 1].map((i) => <li key={i.exerciseId}>{i.text}</li>)}</ul><p>הרשימה תתחיל מההתחלה.</p>
+      <ul className="preview-list">{challenge.snapshot!.levels[dialog.level - 1].map((i) => <li key={i.exerciseId}>{chosen(i, preferred(i, member?.prefer ?? null)).text}</li>)}</ul><p>הרשימה תתחיל מההתחלה.</p>
       <button type="button" className="btn" onClick={() => { setWork({ ...fresh(view, dialog.level), started: true }); setDialog(null); }}>לעבור לרמה {dialog.level}</button><button type="button" className="btn second" onClick={() => setDialog(null)}>להישאר ברמה {work.level}</button></Dialog>}
     {dialog && typeof dialog === 'object' && 'swap' in dialog && <Swap item={items[dialog.swap]} current={work.subs[dialog.swap]} onClose={() => setDialog(null)} onPick={(sub) => {
       const n = dialog.swap, { [n]: _, ...timers } = work.timers;
@@ -208,13 +218,19 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
   </>);
 }
 
-function MoveRow({ item, sub, started, done, next, timer, onTimer, onSwap, onCheck }: { item: Item; sub: string | null; started: boolean; done: boolean; next: boolean; timer?: Timer; onTimer: (t: Timer) => void; onSwap: () => void; onCheck: () => void }) {
+const party = (m: NonNullable<NonNullable<TodayView['member']>['milestone']>) =>
+  m.kind === 'first' ? '🎉 האימון הראשון שלך! איזו התחלה.' : m.kind === 'back' ? '🎉 כיף שחזרת! ממשיכים מכאן.' : `🎉 ${m.all} אימונים! כל הכבוד.`;
+const Confetti = () => <span className="confetti" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</span>;
+
+function MoveRow({ item, sub, auto, sitting, started, done, next, timer, onTimer, onSwap, onCheck }: { item: Item; sub: string | null; auto: boolean; sitting: boolean; started: boolean; done: boolean; next: boolean; timer?: Timer; onTimer: (t: Timer) => void; onSwap: () => void; onCheck: () => void }) {
   const [open, setOpen] = useState(false), move = chosen(item, sub);
   return (
     <li className={`move${done ? ' is-done' : ''}${next ? ' is-next' : ''}`}>
       {next && <p className="next">הבא בתור</p>}
       <h2>{move.text}</h2>
-      {sub && <p className="muted">במקום: {item.text}. נחשב אותו דבר.</p>}
+      <Picture id={move.exerciseId} seated={sitting && move.seated} />
+      {sitting && move.seated && !move.setup.includes('chair') && <p className="needs">אפשר בישיבה</p>}
+      {sub && <p className="muted">{auto && 'הוחלף לפי ההעדפה שלך. '}במקום: {item.text}. נחשב אותו דבר.</p>}
       {move.setup.length > 0 && <p className="needs">צריך {list(needs([move]))}</p>}
       {started && move.counting === 'seconds' && <Countdown seconds={move.target} timer={timer ?? { elapsed: 0, since: null }} onChange={onTimer} />}
       <div className="row">
@@ -237,6 +253,7 @@ function Swap({ item, current, onPick, onClose }: { item: Item; current: string 
       {groups.map(([title, moves]) => moves.length > 0 && <fieldset key={title} className="options"><legend>{title}</legend>
         {moves.map((m) => <label key={m.exerciseId}><input type="radio" name="swap" checked={pick === m.exerciseId} onChange={() => setPick(m.exerciseId)} /><span><b>{m.text}</b><small>{m.setup.length ? `צריך ${list(needs([m]))}` : 'בלי ציוד'}</small></span></label>)}
       </fieldset>)}
+      <Picture id={pick} />
       <HowTo move={chosen(item, pick)} />
       <div className="choose"><button type="button" className="btn" onClick={() => onPick(pick === item.exerciseId ? null : pick)}>לבחור בתרגיל הזה</button></div>
     </Dialog>

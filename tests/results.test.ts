@@ -13,13 +13,13 @@ describe('finishing a workout', () => {
     const { invite, pid } = await newTeam(), sunny = await join(invite, 'Sunny');
     for (const d of ['05', '06', '07']) { at(`2027-03-${d}T09:00:00Z`); expect((await sunny.finish(pid)).status).toBe(200); }
     at('2027-03-08T09:00:00Z');
-    expect((await sunny.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ week: 0, streak: 3 });
-    expect((await sunny.finish(pid, 1)).data.totals).toMatchObject({ week: 1, streak: 4 });
+    expect((await sunny.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ week: 1, streak: 3 });
+    expect((await sunny.finish(pid, 1)).data.totals).toMatchObject({ week: 2, streak: 4 });
     at('2027-03-09T09:00:00Z');
     const t = (await sunny.get(`t/${pid}/today`)).data;
     expect((await sunny.post(`t/${pid}/rest`, { day: t.day, revision: 0, key: 'rest-key-1' })).data.result.state).toBe('rest');
     at('2027-03-10T09:00:00Z');
-    expect((await sunny.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ week: 1, streak: 0, best: 4 });
+    expect((await sunny.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ week: 2, streak: 0, best: 4 });
   });
   it('gives one credit at any level, with substitutes, and remembers the level', async () => {
     at('2027-04-06T09:00:00Z');

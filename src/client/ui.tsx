@@ -33,6 +33,23 @@ export function Nav({ pid, on }: { pid: string; on: 'today' | 'team' | 'progress
   const items = [['today', 'היום', ''], ['team', 'הקבוצה', '/team'], ['progress', 'ההתקדמות', '/progress'], ['me', 'אני', '/me']] as const;
   return <nav className="nav" aria-label="ראשי"><ul>{items.map(([id, label, path]) => <li key={id}><Link href={`/t/${pid}${path}`} prefetch={false} aria-current={on === id ? 'page' : undefined}>{label}</Link></li>)}</ul></nav>;
 }
+/** What a tester sends with a problem. Names the screen, never the address, because join links must stay private. */
+function problemText(page: string) {
+  const u = navigator.userAgent, has = (r: RegExp) => r.test(u);
+  const phone = has(/iPhone/) ? 'iPhone' : has(/iPad/) ? 'iPad' : has(/Android/) ? 'Android' : 'מחשב';
+  const browser = has(/WhatsApp/) ? 'WhatsApp' : has(/SamsungBrowser/) ? 'Samsung Internet' : has(/Edg/) ? 'Edge' : has(/FxiOS|Firefox/) ? 'Firefox' : has(/CriOS|Chrome/) ? 'Chrome' : has(/Safari/) ? 'Safari' : 'אחר';
+  return `מצאתי בעיה באתר האימון היומי\nמסך: ${page}\nמכשיר: ${phone}, ${browser}, ${innerWidth}×${innerHeight}\n\nמה קרה: `;
+}
+export function ReportProblem({ page }: { page: string }) {
+  const [text, set] = useState<string | null>(null);
+  return (<>
+    <button type="button" className="btn quiet report" onClick={() => set(problemText(page))}>מצאתי בעיה</button>
+    {text !== null && <Dialog title="מצאתי בעיה" onClose={() => set(null)}>
+      <p>כתבו מה קרה, ושלחו למי שמנהל את הקבוצה. אפשר לצרף ב-WhatsApp גם צילום מסך.</p>
+      <label className="field">ההודעה<textarea dir="auto" rows={7} value={text} onChange={(e) => set(e.target.value)} /></label>
+      <a className="btn" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">פתיחת WhatsApp</a><Copy text={text} label="העתקת ההודעה" /></Dialog>}
+  </>);
+}
 export const LEVELS = { 1: 'קצר', 2: 'רגיל', 3: 'מורחב' } as const;
 /** Shown Sunday first. The number is the stored weekday, where Monday is 1. */
 export const DAYS = [[7, 'ראשון'], [1, 'שני'], [2, 'שלישי'], [3, 'רביעי'], [4, 'חמישי'], [5, 'שישי'], [6, 'שבת']] as const;

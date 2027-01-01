@@ -16,6 +16,7 @@
     "simulate": "tsx scripts/simulate.ts",
     "db:migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "content": "tsx --env-file-if-exists=.env scripts/content.ts",
+    "pictures": "tsx scripts/pictures.ts",
     "jobs": "tsx --env-file-if-exists=.env scripts/jobs.ts"
   },
   "dependencies": {

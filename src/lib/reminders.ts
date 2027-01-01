@@ -5,6 +5,7 @@ import { AppError } from './errors';
 import { ensureGoal } from './goals';
 import { buttonMail, MailError, sendMail } from './mail';
 import { groupMessage, todayUrl } from './message';
+import { isRestDay, restRows } from './rest';
 import { readResult } from './results';
 import { appUrl, same, sign } from './secrets';
 import { requireMember, type Team } from './teams';
@@ -62,6 +63,7 @@ async function skipReason(q: Q, r: Due, day: Day, challengeState: string): Promi
   if (r.purpose === 'captain') return r.role === 'captain' ? null : 'not_captain';
   const { state } = await readResult(q, r.team.id, r.account_id, day);
   if (state === 'complete' || state === 'rest') return state;
+  if (isRestDay((await restRows(q, r.team.id, r.account_id)).get(r.account_id), day)) return 'weekly_rest';
   const own = r.role === 'captain' ? await readReminder(q, r.team, r.account_id, 'captain') : null;
   return own?.enabled && own.days.includes(weekday(day)) ? 'captain_prompt' : null;
 }

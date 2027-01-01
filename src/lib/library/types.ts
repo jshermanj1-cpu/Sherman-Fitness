@@ -11,6 +11,7 @@ export interface Exercise {
   counting: Counting;
   family: Family;
   setup: Setup[];
+  /** Can be done sitting. */
   seated?: boolean;
   steps: string[];
   /** What counts as one. */

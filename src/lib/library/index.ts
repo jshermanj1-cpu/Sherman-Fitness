@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { CARD_SOURCES, type CardSource } from './cards';
 import { EXERCISES } from './exercises';
 import { OTHERS } from './others';
+import { PICTURES } from './pictures';
 import type { Card, Exercise, Item, Move } from './types';
 export * from './types';
 export { EXERCISES };
@@ -53,8 +54,11 @@ export const buildCard = (s: CardSource): Card => ({
 /** Every count is written out here, before review. The daily selection only ever picks whole cards. */
 export const LIBRARY: Card[] = CARD_SOURCES.map(buildCard);
 
-/** Changes whenever anything a reviewer would see changes, so an approval can't outlive an edit. */
-export const contentHash = (card: Card) => createHash('sha256').update(JSON.stringify(card)).digest('hex').slice(0, 16);
+/** Changes whenever anything a reviewer would see changes, pictures included, so an approval can't outlive an edit. */
+export const contentHash = (card: Card) => {
+  const ids = new Set(card.levels.flat().flatMap((i) => [i, ...i.alternatives, ...(i.others ?? [])]).map((m) => m.exerciseId));
+  return createHash('sha256').update(JSON.stringify([card, [...ids].sort().map((id) => PICTURES[id])])).digest('hex').slice(0, 16);
+};
 
 /** Cards never change once built, so derived facts are worked out once each. */
 function once<T>(fn: (card: Card) => T) {
@@ -86,6 +90,7 @@ export const cardProblems = once((card): string[] => {
       const offered = [...i.alternatives, ...(i.others ?? [])];
       if (new Set(offered.map((a) => a.exerciseId)).size !== offered.length) out.push(`${i.exerciseId} offers the same exercise twice`);
       if ([i, ...offered].some((m) => m.counting === 'total' && m.target % 2)) out.push(`${i.exerciseId} has an odd total for an alternating move`);
+      if (![i, ...offered].some((m) => m.seated)) out.push(`${i.exerciseId} has no seated option`);
       if (offered.some((a) => a.exerciseId === i.exerciseId)) out.push(`${i.exerciseId} offers itself`);
     }
   });

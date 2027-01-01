@@ -75,6 +75,8 @@ const rows: Row[] = [
   ['overhead-reach', 'הושטות יד למעלה, סך הכול', 'total', 'arms', [], ['עמדו זקוף עם הידיים ליד הכתפיים.', 'הושיטו יד אחת למעלה, לגובה נוח.', 'הורידו והחליפו יד.'], 'כל הושטה היא אחת. סופרים את שתי הידיים יחד.', [A('seated-reach')]],
 ];
 
+/** Their steps work the same way in a chair. */
+const SIT_OR_STAND = new Set(['shoulder-roll', 'shoulder-shrug', 'arm-circle', 'chest-opener', 'wrist-circle', 'side-bend', 'blade-squeeze']);
 export const EXERCISES: Record<string, Exercise> = Object.fromEntries(rows.map(
   ([id, name, counting, family, setup, steps, oneRep, easier, verb]) =>
-    [id, { id, name, counting, family, setup, steps, oneRep, easier, verb, seated: setup.includes('chair') && /^seated|ankle/.test(id) }]));
+    [id, { id, name, counting, family, setup, steps, oneRep, easier, verb, seated: (setup.includes('chair') && /^seated|ankle/.test(id)) || SIT_OR_STAND.has(id) }]));
