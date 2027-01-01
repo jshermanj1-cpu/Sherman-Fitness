@@ -70,3 +70,7 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 - First-time users, and the two-week pilot
 
 The [captain guide](docs/CAPTAIN-GUIDE.md) is one page you can send to captains.
+
+## Contribute
+
+Bug reports, wording fixes and code are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) (in Hebrew). The project is open source under the [MIT license](LICENSE).
