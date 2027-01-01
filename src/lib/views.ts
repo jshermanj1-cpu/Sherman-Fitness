@@ -44,7 +44,7 @@ export async function teamView(q: Q, pid: string, accountId?: string) {
   const people = await q.query<{ account_id: string; nickname: string }>('select account_id, nickname from memberships where team_id=$1 and left_at is null and visible', [team.id]);
   const done = await q.query<{ account_id: string; day: Day }>(`select r.account_id, r.day from daily_results r join memberships m on m.team_id=r.team_id and m.account_id=r.account_id and m.left_at is null and m.visible where r.team_id=$1 and r.state='complete'`, [team.id]);
   const byPerson = new Map<string, Day[]>();
-  for (const d of done) byPerson.set(d.account_id, [...(byPerson.get(d.account_id) ?? []), d.day]);
+  for (const d of done) { const days = byPerson.get(d.account_id); if (days) days.push(d.day); else byPerson.set(d.account_id, [d.day]); }
   const rows = people.map((p) => ({ nickname: p.nickname, you: p.account_id === accountId, ...totals(byPerson.get(p.account_id) ?? [], skipped(paused, rests.get(p.account_id)), today) }));
   const boards = Object.fromEntries((Object.keys(FILTERS) as (keyof Totals)[]).map((f) => [f, rank(rows, (r) => r[f])])) as Record<keyof Totals, (typeof rows[number] & { rank: number })[]>;
   const captain = member.role !== 'captain' ? null : {
@@ -62,7 +62,7 @@ export async function teamView(q: Q, pid: string, accountId?: string) {
 }
 export type TeamView = Awaited<ReturnType<typeof teamView>>;
 
-export type DayStatus = 'complete' | 'rest' | 'weekly' | 'unfinished' | 'missed' | 'paused' | 'open' | 'none';
+export type DayStatus = 'complete' | 'rest' | 'weekly' | 'started' | 'unfinished' | 'missed' | 'paused' | 'open' | 'none';
 export async function progressView(q: Q, pid: string, accountId: string | undefined, month?: unknown) {
   const { team } = await requireMember(q, pid, accountId);
   const today = localDay(now(), team.zone);
@@ -80,12 +80,13 @@ export async function progressView(q: Q, pid: string, accountId: string | undefi
   const days = Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => {
     const day = addDays(start, i), r = byDay.get(day);
     const paused = !!r?.cstate && r.cstate !== 'active';
+    const begun = (r?.state === 'partial' || r?.state === 'undone') && r.items.some((i) => i.done);
     const status: DayStatus = day > today || day < joined ? 'none' : r?.state === 'complete' ? 'complete' : paused ? 'paused' : r?.state === 'rest' ? 'rest'
-      : day === today ? 'open' : r?.state === 'partial' || r?.state === 'undone' ? 'unfinished' : isRestDay(rests, day) ? 'weekly' : 'missed';
+      : begun && day === today ? 'started' : day === today ? 'open' : begun ? 'unfinished' : isRestDay(rests, day) ? 'weekly' : 'missed';
     const level = r?.level as 1 | 2 | 3 | null | undefined, list = level && r?.snapshot ? withOthers(r.snapshot.levels[level - 1]) : [];
     return {
       day, label: longDate(day), status, title: status === 'none' ? null : r?.snapshot?.title ?? null, level: level ?? null,
-      items: status === 'complete' || status === 'unfinished' ? list.map((x, n) => {
+      items: status === 'complete' || status === 'unfinished' || status === 'started' ? list.map((x, n) => {
         const saved = r!.items[n], alt = saved?.alt ? swapFor(x, saved.alt) : null;
         return { text: (alt ?? x).text, swap: !alt ? null : x.alternatives.includes(alt) ? 'easier' as const : 'other' as const, done: !!saved?.done };
       }) : [],

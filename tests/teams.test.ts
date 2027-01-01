@@ -33,6 +33,23 @@ describe('sign-in codes', () => {
     for (let i = 0; i < 9; i++) { last = await p.post('auth/code', { email: p.email }); plusSeconds(61); }
     expect(last!.data.error.code).toBe('too_many');
   });
+  it('asks for a fresh code before closing, handing over or deleting, and can end every session', async () => {
+    at('2027-03-02T09:00:00Z');
+    const { captain, invite, pid } = await newTeam(), p = await join(invite, 'Pat'); plusSeconds(3600);
+    const id = (await captain.get(`t/${pid}/team`)).data.captain.members.find((m: any) => m.nickname === 'Pat').id;
+    for (const [path, body] of [[`t/${pid}/close`, {}], [`t/${pid}/transfer`, { member: id }], ['account/delete', {}]] as const) expect((await captain.post(path, body)).data.error.code).toBe('confirm_needed');
+    expect((await captain.post('auth/confirm-code')).data.email).toBe(captain.email);
+    expect((await captain.post('auth/confirm', { code: captain.code() === '000000' ? '000001' : '000000' })).data.error.code).toBe('bad_code');
+    expect((await captain.post('auth/confirm', { code: captain.code() })).status).toBe(200);
+    expect((await captain.post(`t/${pid}/transfer`, { member: id })).status).toBe(200);
+    const other = new Person(); other.email = p.email; plusSeconds(61); await other.signIn(); await p.post('auth/signout-all');
+    expect((await other.get(`t/${pid}/team`)).status).toBe(401);
+  });
+  it('ends a session nobody has used for two months, but not one in use', async () => {
+    at('2027-03-02T09:00:00Z'); const { captain, pid } = await newTeam(), day = 86_400;
+    for (let i = 0; i < 3; i++) { plusSeconds(40 * day); expect((await captain.get(`t/${pid}/me`)).status).toBe(200); }
+    plusSeconds(61 * day - 1); expect((await captain.get(`t/${pid}/me`)).status).toBe(401);
+  });
   it('refuses requests from other sites', async () => {
     const p = new Person();
     expect((await p.call('POST', 'auth/signout', {}, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);

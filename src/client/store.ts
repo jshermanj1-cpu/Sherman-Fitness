@@ -11,15 +11,28 @@ export interface Work {
   unsaved?: boolean;
   /** The exercise preference these switches came from. */
   prefer?: string | null;
+  /** The server's revision this list last agreed with. */
+  revision?: number;
+}
+/** Brings in newer checks from another device without losing the ones made here. */
+export function mergeWork(local: Work, saved: { level: 1 | 2 | 3 | null; revision: number; items: { alt: string | null; done?: boolean }[] }): Work {
+  const { items, level, revision } = saved;
+  if ((local.revision ?? 0) >= revision) return local;
+  if (!level || !items.some((i) => i.done)) return { ...local, revision };
+  const both = { ...local, revision, finished: false, key: undefined, unsaved: false };
+  if (!local.started || level !== local.level || items.length !== local.checks.length) return { ...both, level, started: true, timers: {}, checks: items.map((i) => !!i.done), subs: items.map((i) => i.alt) };
+  return { ...both, checks: local.checks.map((c, n) => c || !!items[n].done), subs: local.subs.map((s, n) => (items[n].done && !local.checks[n] ? items[n].alt : s)) };
 }
 const PREFIX = 'td:w:';
 const name = (who: string, pid: string, day: string) => `${PREFIX}${who}:${pid}:${day}`;
 const safely = <T,>(fn: () => T, other: T): T => { try { return fn(); } catch { return other; } };
 
 export const readWork = (who: string, pid: string, day: string) => safely<Work | null>(() => JSON.parse(localStorage.getItem(name(who, pid, day)) ?? 'null'), null);
+/** False when this browser refuses to keep anything, so the screen can say so. */
 export const writeWork = (who: string, pid: string, day: string, work: Work | null) => safely(() => {
   if (work) localStorage.setItem(name(who, pid, day), JSON.stringify(work)); else localStorage.removeItem(name(who, pid, day));
-}, undefined);
+  return true;
+}, false);
 /** Checklists from closed days have no further use. Returns true if this person had one under way. */
 export const dropOld = (who: string, pid: string, today: string) => safely(() => {
   let unfinished = false;

@@ -36,7 +36,7 @@ Give the database and secrets to the Production environment only, so a contribut
 
 1. Create a PostgreSQL database and an SMTP email account. Any provider works.
 2. Set the variables in [.env.example](.env.example) on your host. `APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, `SMTP_URL` and `MAIL_FROM` are required.
-3. Run `npm run db:migrate`, then `npm run build` and `npm start`.
+3. Run `npm run build`, then `npm run db:migrate` and `npm start`. Building first means a failed build never changes the database.
 4. Have a scheduler call `/api/cron` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`. If your host has no scheduler, keep `npm run jobs` running. It is safe to run late, twice or in parallel.
 
 Your host's proxy must set `X-Forwarded-For` itself, because sign-in limits per network rely on it.
@@ -73,9 +73,13 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 - **Preferences:** "no floor" and "seated only" pick from the switches already on the card, so nothing unreviewed appears.
 - **Cheers** go only between teammates, for a workout finished today by someone who appears on the board and accepts cheers.
 - **Pictures** are drawn from joint positions in `src/lib/library/pictures.ts`. They are part of what a reviewer approves, so changing one needs a new approval. Run `npm run pictures` afterwards.
-- **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
+- **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions that end after 60 unused days) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.
 - **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.
+- **Every accepted save raises the day's revision,** so an older request can't overwrite a newer one or end a rest day. Checks from two devices are joined.
+- **Reminder times** are limited to half hours up to 23:00, the times the half-hourly job can serve. A run that comes after three or more silent hours raises an operator alert.
+- **Closing, handing over or deleting** needs a code entered in the last 15 minutes.
+- **Switching to approved content** takes down that day's unreviewed workout at once. Streaks and credit are kept.
 - **Finishing after an undo on another device** asks the person to check and tap Finish again. This stops a delayed request from bringing an undone workout back.
 - **An email whose outcome is unclear** is reported as failed and not sent again, so nobody gets it twice.
 

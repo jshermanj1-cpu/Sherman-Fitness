@@ -21,6 +21,9 @@ create table if not exists sessions (
   created_at timestamptz not null,
   expires_at timestamptz not null
 );
+alter table sessions add column if not exists confirmed_at timestamptz;
+alter table sessions add column if not exists seen_at timestamptz;
+create table if not exists job_runs (name text primary key, finished_at timestamptz not null);
 create table if not exists rate_limits (
   key text not null, bucket timestamptz not null, count int not null,
   primary key (key, bucket)

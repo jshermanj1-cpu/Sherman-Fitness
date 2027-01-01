@@ -93,3 +93,13 @@ it('moves goals saved for Monday weeks to Sunday, once', async () => {
   at('2027-03-16T09:00:00Z'); expect((await today(captain, pid)).member.goal.target).toBe(8);
   at('2027-03-22T09:00:00Z'); expect((await today(captain, pid)).member.goal.target).toBe(9);
 });
+
+it('shows today’s saved checks in the calendar, and takes down an unreviewed workout when review becomes required', async () => {
+  at('2027-03-09T09:00:00Z'); const { captain, pid } = await newTeam(), b = await captain.finishBody(pid, 2), day = async () => (await captain.get(`t/${pid}/progress`)).data.days[8];
+  expect(await day()).toMatchObject({ status: 'open', items: [] });
+  await captain.post(`t/${pid}/partial`, { ...b, items: b.items.map((i: any, n: number) => ({ ...i, done: n === 0 })) });
+  expect(await day()).toMatchObject({ status: 'started', items: [{ done: true }, { done: false }] }); expect((await today(captain, pid)).member.totals.all).toBe(0);
+  process.env.CONTENT_MODE = 'approved';
+  try { expect((await today(captain, pid)).challenge).toMatchObject({ state: 'withdrawn', snapshot: null }); } finally { process.env.CONTENT_MODE = 'preview'; }
+  at('2027-03-10T09:00:00Z'); expect((await day()).status).toBe('paused');
+});

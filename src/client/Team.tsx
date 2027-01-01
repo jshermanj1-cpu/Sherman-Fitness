@@ -2,8 +2,9 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { TeamView } from '@/lib/views';
-import { api, words } from './api';
-import { Copy, Dialog, days, Nav, Notice, ReminderForm, ReportProblem, workouts } from './ui';
+import { api, ApiError, words } from './api';
+import { ConfirmCode } from './Join';
+import { Copy, Dialog, days, Nav, Notice, ReminderForm, ReportProblem, workouts, workoutsLeft } from './ui';
 
 const FILTERS = [['week', 'השבוע'], ['all', 'כל האימונים'], ['streak', 'רצף נוכחי'], ['best', 'הרצף הכי ארוך']] as const;
 type Filter = (typeof FILTERS)[number][0];
@@ -22,7 +23,7 @@ export function Team({ initial, todayLink }: { initial: TeamView; todayLink: str
         {goal.target === null ? <><p className="big">{workouts(goal.done)} עד עכשיו</p><p>היעד הראשון ייקבע הלילה.</p></> : <>
           <p className="big">{goal.done} מתוך {goal.target} אימונים</p>
           <div className="bar" role="progressbar" aria-label="יעד הקבוצה" aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={Math.min(goal.done, goal.target)} aria-valuetext={`${goal.done} מתוך ${goal.target} אימונים`}><span style={{ width: `${Math.min(100, (goal.done / goal.target) * 100)}%` }} /></div>
-          <p>{reached ? <strong className="gold">★ הגעתם ליעד!</strong> : `נשארו עוד ${workouts(goal.target - goal.done)}`}</p></>}
+          <p>{reached ? <strong className="gold">★ הגענו ליעד יחד!</strong> : workoutsLeft(goal.target - goal.done)}</p></>}
       </section>
       <Finished pid={pid} people={v.finished} onChange={(finished) => setV({ ...v, finished })} />
       <section>
@@ -30,11 +31,11 @@ export function Team({ initial, todayLink }: { initial: TeamView; todayLink: str
         <fieldset className="filters"><legend className="sr">מיון הלוח לפי</legend>{FILTERS.map(([id, label]) => <label key={id}><input type="radio" name="board" checked={f === id} onChange={() => setF(id)} /><span>{label}</span></label>)}</fieldset>
         {rows.length ? <table><caption className="sr">{FILTERS.find((x) => x[0] === f)![1]}</caption><thead><tr><th scope="col">מקום</th><th scope="col">כינוי</th><th scope="col" className="num">{FILTERS.find((x) => x[0] === f)![1]}</th>{!streaks && <th scope="col" className="num">רצף</th>}</tr></thead>
           <tbody>{rows.map((r) => <tr key={r.nickname} className={r.you ? 'you' : ''}><td>{r.rank}</td><th scope="row"><bdi>{r.nickname}</bdi>{r.you && ' (אני)'}</th><td className="num">{streaks ? days(r[f]) : r[f]}</td>{!streaks && <td className="num">{days(r.streak)}</td>}</tr>)}</tbody></table>
-          : <p>עדיין אין אף אחד בלוח. כדי להופיע, הפעילו ”להציג את הכינוי והתוצאות שלי“ במסך <Link href={`/t/${pid}/me`}>אני</Link> והשלימו אימון.</p>}
+          : <p>{{ week: 'הלוח יתחיל להתמלא אחרי האימון הראשון השבוע.', all: 'הלוח יתחיל להתמלא אחרי האימון הראשון.', streak: 'אין כרגע רצף פעיל. רצף חדש מתחיל באימון הבא.', best: 'הרצף הראשון יופיע כאן אחרי אימון.' }[f]}{!me.visible && <> כדי להופיע בו, הפעילו ”להציג את הכינוי והתוצאות שלי“ במסך <Link href={`/t/${pid}/me`}>אני</Link>.</>}</p>}
         {!me.visible ? <div className="card private"><p className="muted">השורה הזו גלויה רק לך.</p><p><strong><bdi>{me.nickname}</bdi></strong></p><p>{workouts(me.week)} השבוע · {me.all} בסך הכול<br />רצף נוכחי: {days(me.streak)} · הכי ארוך: {days(me.best)}</p></div>
           : !rows.some((r) => r.you) && rows.length > 0 && <p className="muted">תופיעו כאן אחרי האימון הבא.</p>}
       </section>
-      <details><summary>איך סופרים</summary><ul><li>אימון אחד שהושלם ביום נספר כאחד, בכל רמה. גם תרגיל שהחלפתם נספר אותו דבר.</li><li>סבבים נוספים ומהירות לא מוסיפים כלום.</li><li>השבוע בספירה מתחיל ביום ראשון. הרצף ממשיך משבוע לשבוע.</li><li>הרצף הוא מספר הימים ברצף שבהם סיימתם אימון. יום מנוחה או יום בלי אימון קוטע אותו כשהיום נסגר, חוץ מיום המנוחה הקבוע שכל אחד יכול לבחור במסך ”אני“.</li><li>כל חברי הקבוצה נספרים ליעד, גם מי שהתוצאות שלהם פרטיות.</li></ul></details>
+      <details><summary>איך סופרים?</summary><ul><li>אימון אחד שהושלם ביום נספר כאחד, בכל רמה. גם תרגיל שהחלפתם נספר אותו דבר.</li><li>סבבים נוספים ומהירות לא מוסיפים כלום.</li><li>השבוע בספירה מתחיל ביום ראשון. הרצף ממשיך משבוע לשבוע.</li><li>הרצף הוא מספר הימים ברצף שבהם סיימתם אימון. יום מנוחה או יום בלי אימון קוטע אותו כשהיום נסגר, חוץ מיום המנוחה הקבוע שכל אחד יכול לבחור במסך ”אני“.</li><li>כל חברי הקבוצה נספרים ליעד, גם מי שהתוצאות שלהם פרטיות.</li></ul></details>
       {v.past.length > 0 && <details><summary>שבועות קודמים</summary><ul>{v.past.map((p) => <li key={p.start}>השבוע של {new Date(`${p.start}T12:00:00Z`).toLocaleDateString('he-IL', { day: 'numeric', month: 'long', timeZone: 'UTC' })}: {p.done} מתוך {p.target}{p.done >= p.target ? ' ★ הגעתם ליעד' : ''}</li>)}</ul></details>}
       {v.captain && <Captain v={v} c={v.captain} todayLink={todayLink} reload={reload} />}
       <ReportProblem page="הקבוצה" />
@@ -52,16 +53,19 @@ function Finished({ pid, people, onChange }: { pid: string; people: TeamView['fi
 }
 
 export function InviteLink({ teamName, url }: { teamName: string; url: string }) {
-  const text = `אנחנו עושים אתגר קצר אחד ביום. לחצו להצטרפות, בחרו אחת משלוש רמות והתקדמו בקצב שלכם. כל הרמות נספרות אותו דבר, ואין מה להוריד.\nמצטרפים כאן:\n${url}`;
+  const text = `אנחנו עושים אתגר קצר אחד ביום, ואין מה להוריד. אפשר להתחיל גם בלי הרשמה. כדי שהאימון ייספר לקבוצה, לוחצים על ”להצטרף ולשמור התקדמות“ ומקלידים את הקוד שיגיע במייל. כל רמה נחשבת אימון אחד.\nמצטרפים כאן:\n${url}`;
   return <div className="stack"><p className="link-box" dir="ltr">{url}</p><a className="btn" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noopener noreferrer">שיתוף הזמנה לקבוצה</a><Copy text={url} label="העתקת הקישור" /><p className="muted">כל מי שיש לו את הקישור יכול להצטרף אל <bdi>{teamName}</bdi> ב-7 הימים הקרובים.</p></div>;
 }
 
 function Captain({ v, c, todayLink, reload }: { v: TeamView; c: NonNullable<TeamView['captain']>; todayLink: string; reload: () => Promise<void> }) {
   const pid = v.team.pid, [invite, setInvite] = useState(''), [error, setError] = useState(''), [said, setSaid] = useState(''), [busy, setBusy] = useState(false), [target, setTarget] = useState(c.nextTarget ? String(c.nextTarget) : '');
-  const [ask, setAsk] = useState<null | 'close' | 'replace' | { do: 'remove' | 'transfer'; id: string; name: string }>(null);
+  const [ask, setAsk] = useState<null | 'close' | 'replace' | { do: 'remove' | 'transfer'; id: string; name: string }>(null), [again, setAgain] = useState<null | (() => void)>(null);
   const run = async (path: string, body: object, done = ''): Promise<any> => {
     setBusy(true); setError(''); setSaid('');
-    try { const r = await api(`t/${pid}/${path}`, body); await reload(); setSaid(done); return r; } catch (e) { setError(words(e)); return null; } finally { setBusy(false); setAsk(null); }
+    try { const r = await api(`t/${pid}/${path}`, body); await reload(); setSaid(done); return r; } catch (e) {
+      if (e instanceof ApiError && e.code === 'confirm_needed') setAgain(() => async () => { setAgain(null); if (await run(path, body, done) && path === 'close') location.href = '/'; }); else setError(words(e));
+      return null;
+    } finally { setBusy(false); setAsk(null); }
   };
   return (<section className="captain" aria-labelledby="captain"><h2 id="captain">כלי ניהול</h2>
     {c.failed && <Notice kind="error">לא הצלחנו לשלוח את מייל התזכורת. ההודעה של היום עדיין מוכנה לשיתוף כאן למטה.</Notice>}
@@ -78,6 +82,7 @@ function Captain({ v, c, todayLink, reload }: { v: TeamView; c: NonNullable<Team
       <form onSubmit={(e) => { e.preventDefault(); void run('target', { target: target ? Number(target) : null }, target ? `היעד לשבוע הבא: ${target}.` : 'בשבוע הבא יחול היעד הרגיל.'); }}><label className="field">מספר אימונים (ריק = היעד הרגיל)<input type="number" min={1} max={10000} inputMode="numeric" value={target} onChange={(e) => setTarget(e.target.value)} /></label><button className="btn second" disabled={busy}>שמירת היעד</button></form></div>
     <button type="button" className="btn quiet" onClick={() => setAsk('close')}>סגירת הקבוצה</button>
 
+    {again && <ConfirmCode onDone={again} onClose={() => setAgain(null)} />}
     {ask === 'replace' && <Dialog title="לכבות את קישורי ההצטרפות?" onClose={() => setAsk(null)}><p>קישורים ששלחתם יפסיקו לעבוד. מי שכבר בקבוצה לא יושפע.</p><button type="button" className="btn" disabled={busy} onClick={async () => { if (await run('invite-revoke', {}, 'קישורי ההצטרפות כבויים.')) setInvite(''); }}>לכבות</button></Dialog>}
     {ask === 'close' && <Dialog title={`לסגור את ${v.team.name}?`} onClose={() => setAsk(null)}><p>לאף אחד לא תהיה יותר גישה, וקישור האימון יפסיק לעבוד. אי אפשר לבטל את זה.</p><button type="button" className="btn danger" disabled={busy} onClick={async () => { if (await run('close', {})) location.href = '/'; }}>לסגור את הקבוצה</button></Dialog>}
     {ask && typeof ask === 'object' && <Dialog title={ask.do === 'remove' ? `להסיר את ${ask.name}?` : `להעביר את הניהול אל ${ask.name}?`} onClose={() => setAsk(null)}>

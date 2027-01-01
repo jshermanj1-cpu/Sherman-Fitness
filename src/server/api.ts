@@ -1,4 +1,4 @@
-import { accountFor, requestCode, SESSION_COOKIE, SESSION_DAYS, signOut, verifyCode, type Account } from '@/lib/auth';
+import { accountFor, confirmCode, requestCode, requireFresh, SESSION_COOKIE, SESSION_DAYS, signOut, signOutAll, verifyCode, type Account } from '@/lib/auth';
 import { cheer } from '@/lib/cheers';
 import { getDb, type Db } from '@/lib/db';
 import { AppError } from '@/lib/errors';
@@ -21,7 +21,10 @@ export const routes: Record<string, Handler> = {
     return { teams: await teamsFor(c.db, account.id) };
   },
   'POST auth/signout': async (c) => { await signOut(c.db, c.session); c.cookie(sessionCookie('', 0)); return { ok: true }; },
-  'POST account/delete': async (c) => { await deleteAccount(c.db, c.id); c.cookie(sessionCookie('', 0)); return { ok: true }; },
+  'POST auth/signout-all': async (c) => { await signOutAll(c.db, c.id); c.cookie(sessionCookie('', 0)); return { ok: true }; },
+  'POST auth/confirm-code': (c) => { if (!c.me) throw new AppError(401, 'signed_out', 'צריך להתחבר כדי להמשיך.'); return requestCode(c.db, c.me.email, c.ip); },
+  'POST auth/confirm': (c) => ok(confirmCode(c.db, c.me, c.session, c.body.code, c.ip)),
+  'POST account/delete': async (c) => { if (c.me) requireFresh(c.me); await deleteAccount(c.db, c.id); c.cookie(sessionCookie('', 0)); return { ok: true }; },
   'POST teams': (c) => { if (!c.id) throw new AppError(401, 'signed_out', 'קודם צריך לאשר את המייל.'); return createTeam(c.db, c.id, c.body); },
   'POST join': (c) => joinTeam(c.db, c.id, c.body.token, c.body.nickname, c.body.visible),
   'GET t/:pid/today': (c) => todayView(c.db, c.pid, c.id),
@@ -39,9 +42,9 @@ export const routes: Record<string, Handler> = {
   'POST t/:pid/invite': (c) => createInvite(c.db, c.pid, c.id, c.body.revokeOthers === true),
   'POST t/:pid/invite-revoke': (c) => ok(revokeInvites(c.db, c.pid, c.id)),
   'POST t/:pid/remove': (c) => ok(removeMember(c.db, c.pid, c.id, c.body.member)),
-  'POST t/:pid/transfer': (c) => ok(transferTeam(c.db, c.pid, c.id, c.body.member)),
+  'POST t/:pid/transfer': (c) => { requireFresh(c.me); return ok(transferTeam(c.db, c.pid, c.id, c.body.member)); },
   'POST t/:pid/target': (c) => ok(setNextTarget(c.db, c.pid, c.id, c.body.target)),
-  'POST t/:pid/close': (c) => ok(closeTeam(c.db, c.pid, c.id)),
+  'POST t/:pid/close': (c) => { requireFresh(c.me); return ok(closeTeam(c.db, c.pid, c.id)); },
   'GET t/:pid/share': (c) => shareView(c.db, c.pid, c.id),
   'POST t/:pid/shared': (c) => markShared(c.db, c.pid, c.id, c.body.day),
   'POST unsubscribe': (c) => ok(unsubscribe(c.db, c.url.searchParams.get('token') ?? c.body.token)),

@@ -9,7 +9,9 @@ import { digest, same, sign, token } from './secrets';
 export const SESSION_COOKIE = 'td_session';
 export const SESSION_DAYS = 180;
 const CODE_MINUTES = 10, RESEND_SECONDS = 60, MAX_ATTEMPTS = 5;
-export interface Account { id: string; email: string }
+/** A session unused this long ends, and closing or deleting things needs a code entered this recently. */
+const IDLE_DAYS = 60, FRESH_MINUTES = 15;
+export interface Account { id: string; email: string; confirmed?: Date }
 
 export function cleanEmail(v: unknown) {
   const email = typeof v === 'string' ? v.trim().toLowerCase() : '';
@@ -41,8 +43,9 @@ export async function requestCode(db: Db, rawEmail: unknown, ip: string) {
   return { email, resendIn: RESEND_SECONDS };
 }
 
-export async function verifyCode(db: Db, rawEmail: unknown, rawCode: unknown, ip: string): Promise<{ account: Account; session: string }> {
-  const email = cleanEmail(rawEmail), code = String(rawCode ?? '').replace(/\D/g, ''), at = now();
+/** Spends a code, or explains why it can't be used. */
+async function redeem(db: Db, email: string, rawCode: unknown, ip: string) {
+  const code = String(rawCode ?? '').replace(/\D/g, ''), at = now();
   await limit(db, 'verify-ip', ip, 60);
   // The attempt is counted in its own statement so that a wrong code can't be rolled back.
   const [row] = await db.query<{ id: string; code_hash: string }>(
@@ -51,10 +54,14 @@ export async function verifyCode(db: Db, rawEmail: unknown, rawCode: unknown, ip
        and closed_at is null and expires_at > $2 and attempts < $3 returning id, code_hash`, [email, at, MAX_ATTEMPTS]);
   if (!row) throw new AppError(400, 'code_expired', 'הקוד כבר לא בתוקף. בקשו קוד חדש.');
   if (code.length !== 6 || !same(row.code_hash, sign('code', `${email}:${code}`))) throw new AppError(400, 'bad_code', 'הקוד לא תואם. בדקו את המייל האחרון ונסו שוב.');
-  const session = token(32);
+  const used = await db.query('update login_codes set closed_at=$2 where id=$1 and closed_at is null returning id', [row.id, at]);
+  if (!used.length) throw new AppError(400, 'code_expired', 'הקוד כבר לא בתוקף. בקשו קוד חדש.');
+}
+
+export async function verifyCode(db: Db, rawEmail: unknown, rawCode: unknown, ip: string): Promise<{ account: Account; session: string }> {
+  const email = cleanEmail(rawEmail), at = now(), session = token(32);
+  await redeem(db, email, rawCode, ip);
   const account = await db.tx(async (q) => {
-    const used = await q.query('update login_codes set closed_at=$2 where id=$1 and closed_at is null returning id', [row.id, at]);
-    if (!used.length) throw new AppError(400, 'code_expired', 'הקוד כבר לא בתוקף. בקשו קוד חדש.');
     const [a] = await q.query<Account>('insert into accounts(email, created_at) values ($1,$2) on conflict (email) do update set email=excluded.email returning id, email', [email, at]);
     await q.query('insert into sessions(token_hash, account_id, created_at, expires_at) values ($1,$2,$3,$4)', [digest(session), a.id, at, new Date(at.getTime() + SESSION_DAYS * 86_400_000)]);
     return a;
@@ -64,7 +71,24 @@ export async function verifyCode(db: Db, rawEmail: unknown, rawCode: unknown, ip
 
 export async function accountFor(q: Q, session?: string | null): Promise<Account | null> {
   if (!session) return null;
-  const [a] = await q.query<Account>('select a.id, a.email from sessions s join accounts a on a.id=s.account_id where s.token_hash=$1 and s.expires_at > $2', [digest(session), now()]);
-  return a ?? null;
+  const at = now(), hash = digest(session);
+  const [a] = await q.query<Account & { confirmed: Date; seen: Date }>(
+    `select a.id, a.email, coalesce(s.confirmed_at, s.created_at) as confirmed, coalesce(s.seen_at, s.created_at) as seen
+     from sessions s join accounts a on a.id=s.account_id where s.token_hash=$1 and s.expires_at > $2`, [hash, at]);
+  if (!a || at.getTime() - a.seen.getTime() > IDLE_DAYS * 86_400_000) return null;
+  if (at.getTime() - a.seen.getTime() > 86_400_000) await q.query('update sessions set seen_at=$2 where token_hash=$1', [hash, at]);
+  return { id: a.id, email: a.email, confirmed: a.confirmed };
 }
+/** For steps that can't be undone: a phone left signed in isn't proof enough. */
+export function requireFresh(me: Account | null): Account {
+  if (!me) throw new AppError(401, 'signed_out', 'צריך להתחבר כדי להמשיך.');
+  if (!me.confirmed || now().getTime() - me.confirmed.getTime() > FRESH_MINUTES * 60_000) throw new AppError(403, 'confirm_needed', 'לפני הצעד הזה נאשר שזה באמת אתם.');
+  return me;
+}
+export async function confirmCode(db: Db, me: Account | null, session: string | null, code: unknown, ip: string) {
+  if (!me || !session) throw new AppError(401, 'signed_out', 'צריך להתחבר כדי להמשיך.');
+  await redeem(db, me.email, code, ip);
+  await db.query('update sessions set confirmed_at=$2 where token_hash=$1', [digest(session), now()]);
+}
+export const signOutAll = (q: Q, accountId?: string) => (accountId ? q.query('delete from sessions where account_id=$1', [accountId]) : Promise.resolve([]));
 export const signOut = (q: Q, session?: string | null) => (session ? q.query('delete from sessions where token_hash=$1', [digest(session)]) : Promise.resolve([]));
