@@ -33,6 +33,23 @@ describe('sign-in codes', () => {
     for (let i = 0; i < 9; i++) { last = await p.post('auth/code', { email: p.email }); plusSeconds(61); }
     expect(last!.data.error.code).toBe('too_many');
   });
+  it('asks for a fresh code before closing, handing over or deleting, and can end every session', async () => {
+    at('2027-03-02T09:00:00Z');
+    const { captain, invite, pid } = await newTeam(), p = await join(invite, 'Pat'); plusSeconds(3600);
+    const id = (await captain.get(`t/${pid}/team`)).data.captain.members.find((m: any) => m.nickname === 'Pat').id;
+    for (const [path, body] of [[`t/${pid}/close`, {}], [`t/${pid}/transfer`, { member: id }], ['account/delete', {}]] as const) expect((await captain.post(path, body)).data.error.code).toBe('confirm_needed');
+    expect((await captain.post('auth/confirm-code')).data.email).toBe(captain.email);
+    expect((await captain.post('auth/confirm', { code: captain.code() === '000000' ? '000001' : '000000' })).data.error.code).toBe('bad_code');
+    expect((await captain.post('auth/confirm', { code: captain.code() })).status).toBe(200);
+    expect((await captain.post(`t/${pid}/transfer`, { member: id })).status).toBe(200);
+    const other = new Person(); other.email = p.email; plusSeconds(61); await other.signIn(); await p.post('auth/signout-all');
+    expect((await other.get(`t/${pid}/team`)).status).toBe(401);
+  });
+  it('ends a session nobody has used for two months, but not one in use', async () => {
+    at('2027-03-02T09:00:00Z'); const { captain, pid } = await newTeam(), day = 86_400;
+    for (let i = 0; i < 3; i++) { plusSeconds(40 * day); expect((await captain.get(`t/${pid}/me`)).status).toBe(200); }
+    plusSeconds(61 * day - 1); expect((await captain.get(`t/${pid}/me`)).status).toBe(401);
+  });
   it('refuses requests from other sites', async () => {
     const p = new Person();
     expect((await p.call('POST', 'auth/signout', {}, { 'sec-fetch-site': 'cross-site' })).status).toBe(403);
@@ -108,13 +125,13 @@ describe('weekly goal', () => {
     const goal = async () => (await captain.get(`t/${pid}/today`)).data.member.goal;
     expect(await goal()).toMatchObject({ target: null, done: 1 });
     at('2027-03-05T09:00:00Z'); await join(invite, 'Three');
-    expect(await goal()).toMatchObject({ target: 4, done: 1 }); // 3 × 2 people × 4 of 7 days, rounded up
+    expect(await goal()).toMatchObject({ target: 3, done: 1 }); // 3 × 2 people × 3 of 7 days, rounded up
     at('2027-03-08T09:00:00Z'); expect(await goal()).toMatchObject({ target: 9, done: 0 });
     await join(invite, 'Four'); expect((await goal()).target).toBe(9);
     await captain.post(`t/${pid}/target`, { target: 20 }); expect((await goal()).target).toBe(9);
     at('2027-03-15T09:00:00Z'); expect((await goal()).target).toBe(20);
     at('2027-03-22T09:00:00Z'); expect((await goal()).target).toBe(12);
-    expect((await captain.get(`t/${pid}/team`)).data.past.map((p: any) => [p.target, p.done])).toEqual([[20, 0], [9, 0], [4, 1]]);
+    expect((await captain.get(`t/${pid}/team`)).data.past.map((p: any) => [p.target, p.done])).toEqual([[20, 0], [9, 0], [3, 1]]);
     expect((await captain.post(`t/${pid}/target`, { target: 0 })).status).toBe(400);
   });
 });

@@ -13,7 +13,8 @@ export const addDays = (day: Day, n: number): Day => new Date((serial(day) + n) 
 export const daysBetween = (a: Day, b: Day) => serial(b) - serial(a);
 /** Monday is 1, Sunday is 7. */
 export const weekday = (day: Day) => utc(day).weekday as number;
-export const mondayOf = (day: Day): Day => addDays(day, 1 - weekday(day));
+/** Weeks run Sunday to Saturday. */
+export const weekStart = (day: Day): Day => addDays(day, -(weekday(day) % 7));
 export const startOfDay = (day: Day, zone: string) => DateTime.fromISO(day, { zone }).startOf('day').toJSDate();
 export const endOfDay = (day: Day, zone: string) => startOfDay(addDays(day, 1), zone);
 export const isDay = (v: unknown): v is Day => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && utc(v).isValid;

@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { now } from './clock';
 import type { Db, Q } from './db';
-import { LIBRARY, contentHash, mains, signature, withOthers, type Card, type Item } from './library';
+import { LIBRARY, contentHash, mains, signature, refreshPreview, type Card, type Item } from './library';
 import { selectCard, type Past } from './selection';
 import { addDays, localDay, type Day } from './time';
 
@@ -26,7 +26,7 @@ const COLUMNS = 'day, state, version, snapshot, preview, fallback';
 export async function readChallenge(q: Q, teamId: string, day: Day) {
   const [row] = await q.query<Challenge>(`select ${COLUMNS} from daily_challenges where team_id=$1 and day=$2`, [teamId, day]);
   // An unreviewed workout saved before switching existed gains the choices. A reviewed one stays exactly as approved.
-  if (row?.snapshot && row.preview) row.snapshot = { ...row.snapshot, levels: row.snapshot.levels.map(withOthers) as Snapshot['levels'] };
+  if (row?.snapshot && row.preview) row.snapshot = { ...row.snapshot, levels: row.snapshot.levels.map(refreshPreview) as Snapshot['levels'] };
   return row ?? null;
 }
 
@@ -34,6 +34,11 @@ export async function readChallenge(q: Q, teamId: string, day: Day) {
 export async function todaysChallenge(q: Q, team: { id: string; zone: string }, library: Card[] = LIBRARY): Promise<Challenge> {
   const today = localDay(now(), team.zone);
   const saved = await readChallenge(q, team.id, today);
+  if (saved?.preview && saved.state === 'active' && !previewMode()) {
+    // Switching to approved-only must not leave an unreviewed workout up until midnight. Credit and streaks are kept.
+    await q.query(`update daily_challenges set state='withdrawn' where team_id=$1 and day=$2 and preview`, [team.id, today]);
+    return (await readChallenge(q, team.id, today))!;
+  }
   if (saved) return saved;
   const history = await q.query<Past>(
     'select day, identity, signature, family, effort, mains from daily_challenges where team_id=$1 and day < $2 and day >= $3 order by day desc', [team.id, today, addDays(today, -40)]);

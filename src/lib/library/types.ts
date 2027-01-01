@@ -11,6 +11,7 @@ export interface Exercise {
   counting: Counting;
   family: Family;
   setup: Setup[];
+  /** Can be done sitting. */
   seated?: boolean;
   steps: string[];
   /** What counts as one. */
@@ -23,6 +24,8 @@ export interface Exercise {
 export interface Move {
   exerciseId: string; text: string; target: number; counting: Counting; setup: Setup[]; seated: boolean;
   steps: string[]; oneRep: string;
+  /** Fingerprint of the pictures reviewed with this move. A picture that no longer matches is not shown. */
+  art?: string;
 }
 /** `others` is missing only from workouts saved before exercises could be switched. */
 export interface Item extends Move { alternatives: Move[]; others?: Move[] }

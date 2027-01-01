@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { CARD_SOURCES, type CardSource } from './cards';
 import { EXERCISES } from './exercises';
 import { OTHERS } from './others';
+import { artOf } from './pictures';
 import type { Card, Exercise, Item, Move } from './types';
 export * from './types';
 export { EXERCISES };
@@ -11,7 +12,7 @@ const describe = (e: Exercise, n: number) => (e.counting === 'seconds' ? `${e.ve
 function move(id: string, target: number): Move {
   const e = EXERCISES[id];
   if (!e) throw new Error(`Unknown exercise ${id}`);
-  return { exerciseId: id, text: describe(e, target), target, counting: e.counting, setup: e.setup, seated: !!e.seated, steps: e.steps, oneRep: e.oneRep };
+  return { exerciseId: id, text: describe(e, target), target, counting: e.counting, setup: e.setup, seated: !!e.seated, steps: e.steps, oneRep: e.oneRep, art: artOf(id) };
 }
 
 /** Alternating moves need an even count; everything else rounds to a whole number of at least 2. */
@@ -42,6 +43,16 @@ function others(id: string, target: number, level: string[]): Move[] {
 /** Adds the other exercises to a list that was saved without them. */
 export const withOthers = (level: Item[]): Item[] =>
   level.map((i) => (i.others || !OTHERS[i.exerciseId] ? i : { ...i, others: others(i.exerciseId, i.target, level.map((x) => x.exerciseId)) }));
+/** Brings an unreviewed saved list up to date: its other exercises, what can be done sitting, and its pictures. */
+export const refreshPreview = (level: Item[]): Item[] => {
+  const now = <T extends Move>(m: T): T => (EXERCISES[m.exerciseId] ? { ...m, seated: !!EXERCISES[m.exerciseId].seated, art: artOf(m.exerciseId) } : m);
+  // Choices saved earlier stay, because someone may have picked one. Newer choices are added after them.
+  const added = withOthers(level.map((i) => ({ ...i, others: undefined })));
+  return level.map((i, n) => {
+    const old = i.others ?? [], known = new Set([...i.alternatives, ...old].map((m) => m.exerciseId));
+    return { ...now(i), alternatives: i.alternatives.map(now), others: [...old.map(now), ...(added[n].others ?? []).filter((m) => !known.has(m.exerciseId))] };
+  });
+};
 /** The exercise a person switched to, or undefined if the line doesn't offer it. */
 export const swapFor = (i: Item, id: string | null | undefined) => [...i.alternatives, ...(i.others ?? [])].find((a) => a.exerciseId === id);
 
@@ -53,7 +64,7 @@ export const buildCard = (s: CardSource): Card => ({
 /** Every count is written out here, before review. The daily selection only ever picks whole cards. */
 export const LIBRARY: Card[] = CARD_SOURCES.map(buildCard);
 
-/** Changes whenever anything a reviewer would see changes, so an approval can't outlive an edit. */
+/** Changes whenever anything a reviewer would see changes, pictures included, so an approval can't outlive an edit. */
 export const contentHash = (card: Card) => createHash('sha256').update(JSON.stringify(card)).digest('hex').slice(0, 16);
 
 /** Cards never change once built, so derived facts are worked out once each. */
@@ -86,6 +97,7 @@ export const cardProblems = once((card): string[] => {
       const offered = [...i.alternatives, ...(i.others ?? [])];
       if (new Set(offered.map((a) => a.exerciseId)).size !== offered.length) out.push(`${i.exerciseId} offers the same exercise twice`);
       if ([i, ...offered].some((m) => m.counting === 'total' && m.target % 2)) out.push(`${i.exerciseId} has an odd total for an alternating move`);
+      if (![i, ...offered].some((m) => m.seated)) out.push(`${i.exerciseId} has no seated option`);
       if (offered.some((a) => a.exerciseId === i.exerciseId)) out.push(`${i.exerciseId} offers itself`);
     }
   });

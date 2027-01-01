@@ -21,6 +21,9 @@ create table if not exists sessions (
   created_at timestamptz not null,
   expires_at timestamptz not null
 );
+alter table sessions add column if not exists confirmed_at timestamptz;
+alter table sessions add column if not exists seen_at timestamptz;
+create table if not exists job_runs (name text primary key, finished_at timestamptz not null);
 create table if not exists rate_limits (
   key text not null, bucket timestamptz not null, count int not null,
   primary key (key, bucket)
@@ -52,6 +55,23 @@ create table if not exists memberships (
 create unique index if not exists membership_active on memberships(team_id, account_id) where left_at is null;
 create unique index if not exists membership_name on memberships(team_id, name_norm) where left_at is null;
 create unique index if not exists membership_captain on memberships(team_id) where left_at is null and role = 'captain';
+alter table memberships add column if not exists prefer text check (prefer in ('no_floor','seated'));
+alter table memberships add column if not exists celebrate boolean not null default true;
+alter table memberships add column if not exists cheerable boolean not null default true;
+create table if not exists rest_days (
+  team_id uuid not null references teams(id) on delete cascade,
+  account_id uuid not null references accounts(id) on delete cascade,
+  from_day date not null, weekday int check (weekday between 1 and 7),
+  primary key (team_id, account_id, from_day)
+);
+create table if not exists cheers (
+  team_id uuid not null references teams(id) on delete cascade,
+  day date not null,
+  from_account uuid not null references accounts(id) on delete cascade,
+  to_account uuid not null references accounts(id) on delete cascade,
+  created_at timestamptz not null,
+  primary key (team_id, day, to_account, from_account)
+);
 create table if not exists invitations (
   id uuid primary key default gen_random_uuid(),
   team_id uuid not null references teams(id) on delete cascade,
@@ -108,9 +128,13 @@ create table if not exists anonymous_credits (
 );
 create table if not exists weekly_goals (
   team_id uuid not null references teams(id) on delete cascade,
-  monday date not null, target int not null, member_count int not null, fixed boolean not null default false,
+  monday date not null, -- first day of the week, which has been a Sunday since weeks moved from Monday
+  target int not null, member_count int not null, fixed boolean not null default false,
   primary key (team_id, monday)
 );
+update weekly_goals g set monday = monday - 1 where extract(isodow from monday) = 1
+  and not exists (select 1 from weekly_goals o where o.team_id = g.team_id and o.monday = g.monday - 1);
+update teams set next_target_week = next_target_week - 1 where extract(isodow from next_target_week) = 1;
 create table if not exists reminders (
   id uuid primary key default gen_random_uuid(),
   team_id uuid not null references teams(id) on delete cascade,
