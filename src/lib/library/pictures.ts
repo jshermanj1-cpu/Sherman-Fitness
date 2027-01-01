@@ -110,7 +110,7 @@ function arrow(x1: number, y1: number, x2: number, y2: number) {
   const a = Math.atan2(y2 - y1, x2 - x1), tip = (t: number): P => [x2 - 4.5 * Math.cos(a + t), y2 - 4.5 * Math.sin(a + t)];
   return line([x1, y1], [x2, y2]) + line(tip(0.6), [x2, y2], tip(-0.6));
 }
-const PROPS: Record<Prop, string> = {
+export const PROPS: Record<Prop, string> = {
   seat: 'M29 46L31 75H55M32 75V92M53 75V92', support: 'M70 92V42M70 74H92M91 74V92', counter: 'M79 92V55H99M97 55V92', wall: 'M88 4V92',
   'wall-behind': 'M4 92V2H96V92z', 'seat-front': 'M33 75H67M35 75V92M65 75V92M35 75V48H65V75', 'support-front': 'M38 92V47H62V92M38 62H62',
 };
@@ -148,3 +148,13 @@ export const frames = (id: string, seated = false): Stroke[][] => {
   const own = PICTURES[id], pic = own && seated && !own.props ? onChair(own) : own;
   return pic ? pic.poses.map((p) => [...(pic.props ?? []).map((k) => ({ d: PROPS[k], ink: k === 'wall-behind' ? 'plane' as const : 'prop' as const })), { d: 'M2 93H98', ink: 'floor' as const }, ...strokes(p)]) : [];
 };
+
+/** Fingerprint of what is really drawn, standing and seated, so a change to a chair or to the drawing code counts too. */
+export function artOf(id: string): string {
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (const ch of JSON.stringify([frames(id), frames(id, true)])) { const c = ch.charCodeAt(0); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909); b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return (b >>> 0).toString(36) + (a >>> 0).toString(36);
+}
+/** The picture for a saved move, or nothing when this version of the site draws it differently from what was saved. */
+export const savedFrames = (m: { exerciseId: string; art?: string }, seated: boolean) => (m.art && m.art === artOf(m.exerciseId) ? frames(m.exerciseId, seated) : []);

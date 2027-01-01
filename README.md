@@ -47,7 +47,7 @@ Your host's proxy must set `X-Forwarded-For` itself, because sign-in limits per 
 2. Make their changes in `src/lib/library/`. Raise a card's `version` when you change it, then run `npm run content -- sheet`.
 3. Approve each card: `npm run content -- approve push-squat "Reviewer name"`. `npm run content -- list` shows what is left.
 
-An approval covers the exact text reviewed. Any later edit needs a new approval. Aim for at least 30 approved cards, including 10 gentle ones and the reserve cards.
+An approval covers the exact text reviewed. Any later edit needs a new approval, and so does a change to how its pictures are drawn. After such a change, run `npm run content -- list` before releasing in approved mode: too few approvals mean rest days. Aim for at least 30 approved cards, including 10 gentle ones and the reserve cards.
 
 **Emergency stop:** `npm run content -- withdraw push-squat "Your name" "reason"`. This takes the workout down for every team at once, keeps credit already earned and protects everyone's streak.
 
@@ -72,7 +72,7 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 - **Weekly rest day:** each person can choose one day that neither breaks nor extends their streak. The first choice starts at once; later changes start on Sunday, so a missed day can't be covered afterwards (`src/lib/rest.ts`).
 - **Preferences:** "no floor" and "seated only" pick from the switches already on the card, so nothing unreviewed appears.
 - **Cheers** go only between teammates, for a workout finished today by someone who appears on the board and accepts cheers.
-- **Pictures** are drawn from joint positions in `src/lib/library/pictures.ts`. They are part of what a reviewer approves, so changing one needs a new approval. Run `npm run pictures` afterwards.
+- **Pictures** are drawn from joint positions in `src/lib/library/pictures.ts`. Each saved workout remembers a fingerprint of the pictures it was saved with, and a picture that no longer matches is hidden. Run `npm run pictures` afterwards.
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.
 - **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.

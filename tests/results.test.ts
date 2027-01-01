@@ -45,7 +45,9 @@ describe('finishing a workout', () => {
   it('adds the choices to an unreviewed workout saved without them, but never to a reviewed one', async () => {
     at('2027-04-06T09:00:00Z');
     const { captain, pid } = await newTeam(), full = (await captain.get(`t/${pid}/today`)).data.challenge.snapshot;
-    const old = { ...full, levels: full.levels.map((l: any) => l.map(({ others, ...i }: any) => i)) };
+    // As the version before pictures and preferences wrote it: no other choices, no pictures, and fewer moves marked as possible sitting.
+    const before = ({ others, art, ...m }: any) => ({ ...m, seated: m.seated && m.setup.includes('chair') });
+    const old = { ...full, levels: full.levels.map((l: any) => l.map((i: any) => ({ ...before(i), alternatives: i.alternatives.map(before) }))) };
     const save = (preview: boolean) => db.query('update daily_challenges set snapshot=$1, preview=$2 where team_id=(select id from teams where public_id=$3)', [JSON.stringify(old), preview, pid]);
     await save(true);
     expect((await captain.get(`t/${pid}/today`)).data.challenge.snapshot).toEqual(full);

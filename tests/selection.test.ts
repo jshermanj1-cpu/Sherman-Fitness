@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { EXERCISES, LIBRARY, cardProblems, contentHash, mains, signature, swapFor, type Card } from '@/lib/library';
-import { frames, PICTURES } from '@/lib/library/pictures';
-import { fits, preferred } from '@/lib/library/prefer';
+import { buildCard, EXERCISES, LIBRARY, cardProblems, contentHash, mains, signature, swapFor, type Card } from '@/lib/library';
+import { CARD_SOURCES } from '@/lib/library/cards';
+import { frames, PICTURES, PROPS, savedFrames } from '@/lib/library/pictures';
+import { fits, resolveLevel, variant } from '@/lib/library/prefer';
 import { selectCard, type Past } from '@/lib/selection';
 import { seeded, simulate } from '@/lib/simulate';
 import { addDays } from '@/lib/time';
@@ -12,15 +13,38 @@ const ago = (n: number) => addDays(today, -n);
 const main = LIBRARY.filter((c) => !c.reserve);
 
 describe('library', () => {
-  it('has a picture for every exercise, and a changed picture needs a new review', () => {
-    expect(Object.keys(EXERCISES).filter((id) => !frames(id).length || frames(id).flat().some((s) => /NaN|undefined/.test(s.d)))).toEqual([]);
-    const before = contentHash(LIBRARY[0]), pose = PICTURES['push-up'].poses[0], was = pose.hip;
-    pose.hip = [1, 1]; const after = contentHash(LIBRARY[0]); pose.hip = was;
-    expect(after).not.toBe(before); expect(contentHash(LIBRARY[0])).toBe(before);
+  it('has a picture for every exercise', () => {
+    expect(Object.keys(EXERCISES).filter((id) => [false, true].some((seated) => !frames(id, seated).length || frames(id, seated).flat().some((s) => /NaN|undefined/.test(s.d))))).toEqual([]);
   });
-  it('suits every preference at every level', () => {
-    for (const p of ['no_floor', 'seated'] as const) for (const i of LIBRARY.flatMap((c) => c.levels.flat())) expect(fits(swapFor(i, preferred(i, p)) ?? i, p), `${p} ${i.exerciseId}`).toBe(true);
-    expect(LIBRARY.flatMap((c) => c.levels.flat()).every((i) => preferred(i, null) === null)).toBe(true);
+  it('hides a picture that changed after a workout was saved, and asks for a new review', () => {
+    const saved = JSON.parse(JSON.stringify(LIBRARY.find((c) => c.id === 'mobility')!.levels[0][0])), hash = contentHash(buildCard(CARD_SOURCES.find((c) => c.id === 'mobility')!));
+    expect(savedFrames(saved, false)).toHaveLength(2); expect(savedFrames(saved, true)).toHaveLength(2);
+    const expectHidden = () => { expect(savedFrames(saved, false)).toEqual([]); expect(savedFrames(saved, true)).toEqual([]); expect(contentHash(buildCard(CARD_SOURCES.find((c) => c.id === 'mobility')!))).not.toBe(hash); };
+    const pose = PICTURES['shoulder-roll'].poses[0], hip = pose.hip;
+    pose.hip = [1, 1]; try { expectHidden(); } finally { pose.hip = hip; }
+    const chair = PROPS['seat-front']; PROPS['seat-front'] = 'M0 0'; try { expectHidden(); } finally { PROPS['seat-front'] = chair; } // only the sitting version uses it
+    expect(savedFrames(saved, true)).toHaveLength(2);
+    expect(savedFrames({ exerciseId: 'shoulder-roll' }, false)).toEqual([]); // saved before pictures existed
+  });
+  it('suits every preference at every level without repeating an exercise', () => {
+    for (const p of ['no_floor', 'seated'] as const) for (const c of LIBRARY) c.levels.forEach((l, n) => {
+      const { subs, missing } = resolveLevel(l, p), moves = l.map((i, k) => swapFor(i, subs[k]) ?? i);
+      expect(missing, `${p} ${c.id} ${n + 1}`).toEqual([]); expect(moves.every((m) => fits(m, p))).toBe(true);
+      expect(new Set(moves.map((m) => m.exerciseId)).size, `${p} ${c.id} ${n + 1}: ${moves.map((m) => m.exerciseId)}`).toBe(l.length);
+    });
+    for (const l of LIBRARY.flatMap((c) => c.levels)) expect(resolveLevel(l, null)).toEqual({ subs: l.map(() => null), missing: [] });
+  });
+  it('says so when nothing fits, and repeats an exercise only when there is no other way', () => {
+    const [line] = LIBRARY.find((c) => c.id === 'wall-work')!.levels[1].slice(1), bare = { ...line, seated: false, alternatives: [], others: [] };
+    expect(resolveLevel([bare], 'seated')).toEqual({ subs: [null], missing: [0] }); expect(resolveLevel([bare], null).missing).toEqual([]);
+    const only = { ...bare, alternatives: line.alternatives };
+    expect(resolveLevel([only, { ...only, exerciseId: 'other' }], 'seated')).toEqual({ subs: ['blade-squeeze', 'blade-squeeze'], missing: [] });
+  });
+  it('shows the same picture and equipment for a move wherever it appears', () => {
+    const roll = LIBRARY.flatMap((c) => c.levels.flat()).find((i) => i.exerciseId === 'shoulder-roll')!, squat = LIBRARY.flatMap((c) => c.levels.flat()).find((i) => i.exerciseId === 'squat')!;
+    expect(variant(roll, null)).toEqual({ seated: false, setup: [] }); expect(variant(roll, 'seated')).toEqual({ seated: true, setup: ['chair'] });
+    expect(JSON.stringify(savedFrames(roll, true))).not.toBe(JSON.stringify(savedFrames(roll, false)));
+    expect(variant(squat, 'seated')).toEqual({ seated: false, setup: [] }); expect(fits(squat, 'seated')).toBe(false); // a manual choice against the preference, which the screen labels
   });
   it('has enough complete cards, and every line has an easier option off the floor and other exercises to switch to', () => {
     expect(main.length).toBeGreaterThanOrEqual(30);

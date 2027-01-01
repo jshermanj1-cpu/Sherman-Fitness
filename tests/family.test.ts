@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@/lib/db';
+import { LIBRARY } from '@/lib/library';
+import { resolveLevel } from '@/lib/library/prefer';
 import { setMailer, type Mail } from '@/lib/mail';
 import { tick } from '@/lib/reminders';
 import { SCHEMA } from '@/lib/schema';
@@ -61,6 +63,34 @@ describe('cheers', () => {
     const outsider = new Person(); await outsider.signIn(); expect((await cheer(outsider, annId)).status).toBe(403);
     at('2027-03-10T09:00:00Z'); expect((await team(captain, pid)).finished).toEqual([]);
   });
+});
+
+it('counts the same cheers on the board and for the person, whoever leaves or comes back', async () => {
+  at('2027-03-09T09:00:00Z'); const { captain, invite, pid } = await newTeam(), ann = await join(invite, 'Ann', true), bo = await join(invite, 'Bo', true), cy = await join(invite, 'Cy');
+  await ann.finish(pid); const id = (await team(captain, pid)).finished[0].id;
+  const totals = async () => { const c = (await today(ann, pid)).member.cheers, board = (await team(captain, pid)).finished[0].cheers; expect(c.names.length + c.more).toBe(board); return [c.names, c.more]; };
+  for (const p of [bo, cy]) await p.post(`t/${pid}/cheer`, { member: id });
+  expect(await totals()).toEqual([['Bo'], 1]);
+  await me(cy, pid, { visible: true }); expect((await totals())[1]).toBe(0);
+  plusSeconds(60); await bo.post(`t/${pid}/leave`); expect(await totals()).toEqual([['Cy'], 0]);
+  const cyId = (await team(captain, pid)).captain.members.find((m: any) => m.nickname === 'Cy').id;
+  await captain.post(`t/${pid}/remove`, { member: cyId }); expect(await totals()).toEqual([[], 0]);
+  plusSeconds(60); await bo.post('join', { token: invite, nickname: 'Bo', visible: true }); expect(await totals()).toEqual([['Bo'], 0]);
+});
+
+it('finds seated exercises in a workout saved before preferences existed', async () => {
+  at('2027-03-09T09:00:00Z'); const { captain, pid } = await newTeam();
+  const before = ({ others, art, ...m }: any) => ({ ...m, seated: m.seated && m.setup.includes('chair') });
+  await today(captain, pid); await me(captain, pid, { prefer: 'seated' });
+  for (const c of LIBRARY) {
+    const levels = c.levels.map((l) => l.map((i) => ({ ...before(i), alternatives: i.alternatives.map(before) })));
+    await db.query('update daily_challenges set snapshot=$1 where team_id=(select id from teams where public_id=$2)', [JSON.stringify({ title: c.title, levels }), pid]);
+    const saved = (await today(captain, pid)).challenge.snapshot.levels;
+    expect(saved.map((l: any) => resolveLevel(l, 'seated').missing), c.id).toEqual([[], [], []]);
+  }
+  const body = await captain.finishBody(pid, 3), level = (await today(captain, pid)).challenge.snapshot.levels[2];
+  resolveLevel(level, 'seated').subs.forEach((alt, n) => { body.items[n].alt = alt; });
+  expect((await captain.post(`t/${pid}/finish`, body)).data.totals.all).toBe(1);
 });
 
 it('remembers preferences and celebrations, also after leaving and coming back', async () => {
