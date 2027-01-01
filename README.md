@@ -68,6 +68,7 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 
 - **Week start:** weekly scores run Monday to Sunday, as the brief says. Calendars and day pickers show Sunday first, as is usual in Hebrew.
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
+- **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.
 - **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.
 - **Finishing after an undo on another device** asks the person to check and tap Finish again. This stops a delayed request from bringing an undone workout back.
 - **An email whose outcome is unclear** is reported as failed and not sent again, so nobody gets it twice.

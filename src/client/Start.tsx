@@ -10,7 +10,7 @@ export const SignIn = ({ next }: { next: string | null }) => <EmailCode onDone={
 
 export function CreateTeam({ signedIn }: { signedIn: boolean }) {
   const [step, setStep] = useState<'email' | 'team'>(signedIn ? 'team' : 'email'), [made, setMade] = useState<{ pid: string; invite: { url: string } } | null>(null);
-  const [name, setName] = useState(''), [visible, setVisible] = useState(false), [team, setTeam] = useState(''), [zone, setZone] = useState('Asia/Jerusalem'), [busy, setBusy] = useState(false), [error, setError] = useState('');
+  const [name, setName] = useState(''), [visible, setVisible] = useState(true), [team, setTeam] = useState(''), [zone, setZone] = useState('Asia/Jerusalem'), [busy, setBusy] = useState(false), [error, setError] = useState('');
   useEffect(() => { try { setZone(Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jerusalem'); } catch { /* keep the default */ } }, []);
   if (made) { const link = `${location.origin}/t/${made.pid}`; return (<>
     <h1><bdi>{team.trim()}</bdi> מוכנה</h1><p>יש לך שני קישורים, ולכל אחד תפקיד אחר.</p>

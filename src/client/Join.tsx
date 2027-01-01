@@ -70,7 +70,7 @@ export function NameFields({ name, setName, visible, setVisible }: { name: strin
 /** Joins with an invitation, or only signs in when there is none. */
 export function JoinFlow({ invite, signedIn, pid, onDone }: { invite: string | null; signedIn: boolean; pid: string; onDone: () => void }) {
   const [step, setStep] = useState<'email' | 'name' | 'outside'>(signedIn ? (invite ? 'name' : 'outside') : 'email');
-  const [name, setName] = useState(''), [visible, setVisible] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState(''), [tip, setTip] = useState('');
+  const [name, setName] = useState(''), [visible, setVisible] = useState(true), [busy, setBusy] = useState(false), [error, setError] = useState(''), [tip, setTip] = useState('');
   if (step === 'email') return <EmailCode onDone={(teams) => (teams.some((t) => t.pid === pid) ? onDone() : setStep(invite ? 'name' : 'outside'))} />;
   if (step === 'outside') return <Notice>התחברת, אבל עדיין לא הצטרפת לקבוצה. בקשו קישור הצטרפות ממי שמנהל אותה, ופתחו אותו בטלפון הזה.</Notice>;
   return (
