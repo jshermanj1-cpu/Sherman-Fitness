@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import type { TeamView } from '@/lib/views';
 import { api, ApiError, words } from './api';
+import { Icon } from './Icon';
 import { ConfirmCode } from './Join';
 import { Copy, Dialog, days, Nav, Notice, ReminderForm, ReportProblem, workouts, workoutsLeft } from './ui';
 
@@ -17,13 +18,12 @@ export function Team({ initial, todayLink }: { initial: TeamView; todayLink: str
   const reached = goal.target !== null && goal.done >= goal.target;
   return (<>
     <main className="page with-nav">
-      <h1><bdi>{v.team.name}</bdi></h1>
-      <section className={`card${reached ? ' milestone' : ''}`}>
-        <h2>השבוע ביחד</h2>
-        {goal.target === null ? <><p className="big">{workouts(goal.done)} עד עכשיו</p><p>היעד הראשון ייקבע הלילה.</p></> : <>
-          <p className="big">{goal.done} מתוך {goal.target} אימונים</p>
+      <section className="hero">
+        <h1><bdi>{v.team.name}</bdi></h1>
+        {goal.target === null ? <><p className="score"><b>{goal.done}</b> {goal.done === 1 ? 'אימון' : 'אימונים'} ביחד השבוע</p><p>היעד הראשון ייקבע הלילה.</p></> : <>
+          <p className="score"><b>{goal.done}</b> מתוך {goal.target} אימונים השבוע</p>
           <div className="bar" role="progressbar" aria-label="יעד הקבוצה" aria-valuemin={0} aria-valuemax={goal.target} aria-valuenow={Math.min(goal.done, goal.target)} aria-valuetext={`${goal.done} מתוך ${goal.target} אימונים`}><span style={{ width: `${Math.min(100, (goal.done / goal.target) * 100)}%` }} /></div>
-          <p>{reached ? <strong className="gold">★ הגענו ליעד יחד!</strong> : workoutsLeft(goal.target - goal.done)}</p></>}
+          <p>{reached ? <strong className="gold">הגענו ליעד יחד!</strong> : workoutsLeft(goal.target - goal.done)}</p></>}
       </section>
       <Finished pid={pid} people={v.finished} onChange={(finished) => setV({ ...v, finished })} />
       <section>
@@ -46,9 +46,9 @@ function Finished({ pid, people, onChange }: { pid: string; people: TeamView['fi
   const [busy, setBusy] = useState(''), [error, setError] = useState('');
   const send = async (id: string, on: boolean) => { setBusy(id); setError(''); try { onChange(await api(`t/${pid}/cheer`, { member: id, on })); } catch (e) { setError(words(e)); } setBusy(''); };
   return <section className="card"><h2>סיימו היום</h2>{error && <Notice kind="error">{error}</Notice>}
-    {people.length ? <ul className="finished">{people.map((p) => <li key={p.id}><span><b aria-hidden="true">✓</b> <bdi>{p.nickname}</bdi>{p.you && ' (אני)'}</span>
-      {p.you || !p.cheerable ? p.cheers > 0 && <span className="cheers">👏 {p.cheers}</span>
-        : <button type="button" className={`btn cheer${p.mine ? ' on' : ''}`} aria-pressed={p.mine} disabled={busy === p.id} onClick={() => send(p.id, !p.mine)}>👏{p.cheers > 0 && ` ${p.cheers}`}<span className="sr"> כל הכבוד ל{p.nickname}</span></button>}</li>)}</ul>
+    {people.length ? <ul className="finished">{people.map((p) => <li key={p.id}><span><b aria-hidden="true"><Icon name="check" size={16} /></b> <bdi>{p.nickname}</bdi>{p.you && ' (אני)'}</span>
+      {p.you || !p.cheerable ? p.cheers > 0 && <span className="cheers"><Icon name="praise" size={20} /><span className="sr">פרגונים: </span>{p.cheers}</span>
+        : <button type="button" className={`btn cheer${p.mine ? ' on' : ''}`} aria-pressed={p.mine} disabled={busy === p.id} onClick={() => send(p.id, !p.mine)}><Icon name="praise" size={20} />{p.cheers > 0 && p.cheers}<span className="sr"> פרגון ל{p.nickname}</span></button>}</li>)}</ul>
       : <p className="muted">עדיין אין כאן אף אחד היום.</p>}</section>;
 }
 

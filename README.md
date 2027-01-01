@@ -72,6 +72,7 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 - **Weekly rest day:** each person can choose one day that neither breaks nor extends their streak. The first choice starts at once; later changes start on Sunday, so a missed day can't be covered afterwards (`src/lib/rest.ts`).
 - **Preferences:** "no floor" and "seated only" pick from the switches already on the card, so nothing unreviewed appears.
 - **Cheers** go only between teammates, for a workout finished today by someone who appears on the board and accepts cheers.
+- **Look:** all colors are variables at the top of `src/app/globals.css`. Dark green carries the structure; lime marks the one thing to press or what is selected. Icons are in `src/client/Icon.tsx`. The Rubik font is fetched at build time and served from the site itself, so building needs an internet connection.
 - **Pictures** are drawn from joint positions in `src/lib/library/pictures.ts`. Each saved workout remembers a fingerprint of the pictures it was saved with, and a picture that no longer matches is hidden. Run `npm run pictures` afterwards.
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions that end after 60 unused days) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.

@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { SLOTS, slotFor } from '@/lib/slots';
 import { copyText } from './api';
+import { Icon } from './Icon';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), id = useId();
@@ -32,7 +33,7 @@ export function Copy({ text, label, onCopied, className = 'btn second' }: { text
 
 export function Nav({ pid, on }: { pid: string; on: 'today' | 'team' | 'progress' | 'me' }) {
   const items = [['today', 'היום', ''], ['team', 'הקבוצה', '/team'], ['progress', 'ההתקדמות', '/progress'], ['me', 'אני', '/me']] as const;
-  return <nav className="nav" aria-label="ראשי"><ul>{items.map(([id, label, path]) => <li key={id}><Link href={`/t/${pid}${path}`} prefetch={false} aria-current={on === id ? 'page' : undefined}>{label}</Link></li>)}</ul></nav>;
+  return <nav className="nav" aria-label="ראשי"><ul>{items.map(([id, label, path]) => <li key={id}><Link href={`/t/${pid}${path}`} prefetch={false} aria-current={on === id ? 'page' : undefined}><Icon name={id} />{label}</Link></li>)}</ul></nav>;
 }
 /** What a tester sends with a problem. Names the screen, never the address, because join links must stay private. */
 function problemText(page: string) {
