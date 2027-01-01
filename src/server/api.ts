@@ -38,7 +38,7 @@ export const routes: Record<string, Handler> = {
   'GET t/:pid/me': (c) => meView(c.db, c.pid, c.me ?? undefined),
   'POST t/:pid/me': (c) => ok(updateMe(c.db, c.pid, c.id, c.body)),
   'POST t/:pid/leave': (c) => ok(leaveTeam(c.db, c.pid, c.id)),
-  'POST t/:pid/reminder': (c) => ok(saveReminder(c.db, c.pid, c.id, c.body.purpose === 'captain' ? 'captain' : 'personal', c.body)),
+  'POST t/:pid/reminder': (c) => saveReminder(c.db, c.pid, c.id, c.body.purpose === 'captain' ? 'captain' : 'personal', c.body),
   'POST t/:pid/invite': (c) => createInvite(c.db, c.pid, c.id, c.body.revokeOthers === true),
   'POST t/:pid/invite-revoke': (c) => ok(revokeInvites(c.db, c.pid, c.id)),
   'POST t/:pid/remove': (c) => ok(removeMember(c.db, c.pid, c.id, c.body.member)),

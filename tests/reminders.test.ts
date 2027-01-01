@@ -3,6 +3,7 @@ import type { Db } from '@/lib/db';
 import { MailError, setMailer, type Mail } from '@/lib/mail';
 import { dueDay, tick } from '@/lib/reminders';
 import { slotFor } from '@/lib/slots';
+import { addDays } from '@/lib/time';
 import { at, freshDb, join, newTeam, Person } from './helpers';
 
 let db: Db, sent: Mail[];
@@ -63,14 +64,36 @@ describe('scheduled emails', () => {
       for (let t = start; t < start + 20 * 86_400_000; t += 1_800_000) { const d = dueDay(r, zone, new Date(t + 14 * 60_000)); if (d) days.add(d); } // always 14 minutes late, over a clock change
       expect(days.size, `${zone} ${time}`).toBeGreaterThanOrEqual(20);
     }
-    // The team is in London, so 18:30 in New York would leave only half an hour of the team's day.
-    expect((await save({ time: '18:30', zone: 'America/New_York' })).data.error.code).toBe('late_time');
-    expect((await save({ time: '18:00', zone: 'America/New_York' })).status).toBe(200);
     expect(slotFor('08:01')).toBe('08:30'); expect(slotFor('23:45')).toBe('23:00');
+  });
+  it('serves every zone and hour once a day through the clock changes', () => {
+    const starts = ['2027-01-10', '2027-03-12', '2027-03-26', '2027-07-08', '2027-10-29'];
+    for (const zone of ['Asia/Kathmandu', 'America/New_York', 'Pacific/Chatham', 'Asia/Jerusalem']) for (const time of ['00:00', '04:30', '18:30', '23:00']) for (const start of starts) {
+      const r = { days: [1, 2, 3, 4, 5, 6, 7], time, zone, effective_from: new Date(0) }, days = new Set<string>();
+      for (let t = Date.parse(`${start}T00:00:00Z`); t < Date.parse(`${start}T00:00:00Z`) + 5 * 86_400_000; t += 1_800_000) { const d = dueDay(r, 'Europe/London', new Date(t + 14 * 60_000)); if (d) days.add(d); } // always 14 minutes late
+      for (const n of [1, 2, 3]) expect(days, `${zone} ${time} ${start}+${n}`).toContain(addDays(start, n));
+    }
+  });
+  it('sends a January choice in July too, once, says when it will be early, and can always be switched off', async () => {
+    at('2027-01-10T09:00:00Z'); const { invite, pid } = await newTeam(), ann = await join(invite, 'Ann');
+    const save = (r: object) => ann.post(`t/${pid}/reminder`, { ...daily, time: '04:30', zone: 'Asia/Kathmandu', ...r });
+    expect((await save({})).data).toMatchObject({ enabled: true, early: true }); expect((await save({ time: '12:00' })).data.early).toBe(false); await save({});
+    let tries = 0; setMailer(async () => { tries++; throw new MailError('down', true); });
+    at('2027-07-09T21:30:00Z'); await tick(db); expect(tries).toBe(0); // 22:30 in London
+    at('2027-07-09T22:00:00Z'); await tick(db); expect(tries).toBe(1); // 23:00, before the chosen 23:45
+    record(); for (const m of ['22:14', '22:30', '22:44', '22:59', '23:00', '23:30']) { at(`2027-07-09T${m}:00Z`); await tick(db); }
+    expect(sent).toHaveLength(1);
+    await db.query(`update reminders set time='23:45', zone='Europe/London'`); // saved before the list of times existed
+    at('2027-07-11T22:14:00Z'); await tick(db); expect(sent).toHaveLength(2);
+    setMailer(); await ann.signIn(); record(); // half a year on, the old session has ended
+    const stored = (await ann.get(`t/${pid}/me`)).data.reminder; expect(stored).toMatchObject({ time: '23:45', early: true });
+    expect((await ann.post(`t/${pid}/reminder`, { ...stored, enabled: false, purpose: 'personal' })).data.enabled).toBe(false);
+    at('2027-07-12T22:14:00Z'); await tick(db); expect(sent).toHaveLength(0);
+    expect((await new Person().post(`t/${pid}/reminder`, { enabled: false })).status).toBe(401); expect((await ann.post(`t/${pid}/reminder`, { enabled: false, purpose: 'captain' })).data.error.code).toBe('captain_only');
   });
   it('carry on when one reminder breaks, and report a long silence once', async () => {
     const { people: [ann, ben], pid } = await setup(); await ann.post(`t/${pid}/reminder`, daily); await ben.post(`t/${pid}/reminder`, daily);
-    await tick(db); await db.query(`update reminders set time='oops' where account_id=(select id from accounts where email=$1)`, [ann.email]);
+    await tick(db); await db.query(`update reminders set zone='Nowhere/Oops' where account_id=(select id from accounts where email=$1)`, [ann.email]);
     record(); at('2027-03-03T08:00:00Z'); expect(await tick(db)).toMatchObject({ sent: 1 }); expect(sent.map((m) => m.to)).toEqual([ben.email]);
     at('2027-03-03T08:30:00Z'); await tick(db);
     expect((await db.query(`select detail from operator_alerts where kind='job_gap'`)).map((r) => r.detail)).toEqual([expect.stringContaining('23 hours')]);

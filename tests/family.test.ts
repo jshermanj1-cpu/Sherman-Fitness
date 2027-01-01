@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { Db } from '@/lib/db';
 import { LIBRARY } from '@/lib/library';
@@ -91,6 +92,28 @@ it('finds seated exercises in a workout saved before preferences existed', async
   const body = await captain.finishBody(pid, 3), level = (await today(captain, pid)).challenge.snapshot.levels[2];
   resolveLevel(level, 'seated').subs.forEach((alt, n) => { body.items[n].alt = alt; });
   expect((await captain.post(`t/${pid}/finish`, body)).data.totals.all).toBe(1);
+});
+
+it('finds different seated exercises in the workouts that really ran before the upgrade, and leaves reviewed ones alone', async () => {
+  at('2027-03-09T09:00:00Z'); const { captain, pid } = await newTeam(); await me(captain, pid, { prefer: 'seated' }); await today(captain, pid);
+  const old = JSON.parse(readFileSync('tests/fixtures/pre-upgrade.json', 'utf8')) as Record<string, { title: string; levels: any[][] }>;
+  const store = (snapshot: object, preview: boolean) => db.query('update daily_challenges set snapshot=$1, preview=$2 where team_id=(select id from teams where public_id=$3)', [JSON.stringify(snapshot), preview, pid]);
+  expect(Object.keys(old).sort()).toEqual(['bridge-builder', 'core-control', 'side-to-side']);
+  for (const [id, snapshot] of Object.entries(old)) {
+    await store(snapshot, true);
+    const levels = (await today(captain, pid)).challenge.snapshot.levels;
+    levels.forEach((l: any[], n: number) => {
+      const { subs, missing } = resolveLevel(l, 'seated'), ids = l.map((i, k) => subs[k] ?? i.exerciseId);
+      expect(missing).toEqual([]); expect(new Set(ids).size, `${id} ${n + 1}: ${ids}`).toBe(ids.length);
+      l.forEach((i, k) => expect(i.others.map((m: any) => m.exerciseId)).toEqual(expect.arrayContaining(snapshot.levels[n][k].others.map((m: any) => m.exerciseId)))); // earlier picks stay valid
+    });
+  }
+  // Checks saved against the old list survive, including a choice that only the old list offered first.
+  const body = await captain.finishBody(pid, 3), alt = old['side-to-side'].levels[2][0].others[0].exerciseId; await store(old['side-to-side'], true);
+  const items = old['side-to-side'].levels[2].map((i, n) => ({ exerciseId: i.exerciseId, alt: n ? null : alt, done: n < 2 }));
+  expect((await captain.post(`t/${pid}/partial`, { ...body, items })).status).toBe(200);
+  expect((await today(captain, pid)).member.result.items).toMatchObject([{ alt, done: true }, { done: true }, { done: false }]);
+  await store(old['core-control'], false); expect((await today(captain, pid)).challenge.snapshot).toEqual(old['core-control']);
 });
 
 it('remembers preferences and celebrations, also after leaving and coming back', async () => {

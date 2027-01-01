@@ -76,8 +76,8 @@ For a private test before the review, set `CONTENT_MODE=preview`. Every workout 
 - **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions that end after 60 unused days) instead of using an outside sign-in service, so the code can be typed without leaving the page.
 - **Board visibility:** "Show my nickname and scores" starts ticked. The brief had it off; the owner changed it. The server still shows someone only when the box was sent as ticked.
 - **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.
-- **Every accepted save raises the day's revision,** so an older request can't overwrite a newer one or end a rest day. Checks from two devices are joined.
-- **Reminder times** are limited to half hours up to 23:00, the times the half-hourly job can serve. A run that comes after three or more silent hours raises an operator alert.
+- **Every accepted save raises the day's revision,** so an older request can't overwrite a newer one or end a rest day. Each device compares its list with the state it last agreed on (`src/client/merge.ts`): lines changed only there or only here are taken over, and the person chooses when both changed the same line.
+- **Reminder times** are limited to half hours up to 23:00, the times the half-hourly job can serve. An email never goes out in the last hour of the team's day. If a clock change moves a chosen time there, it is sent up to an hour early that day and the settings say so. A run that comes after three or more silent hours raises an operator alert.
 - **Closing, handing over or deleting** needs a code entered in the last 15 minutes.
 - **Switching to approved content** takes down that day's unreviewed workout at once. Streaks and credit are kept.
 - **Finishing after an undo on another device** asks the person to check and tap Finish again. This stops a delayed request from bringing an undone workout back.

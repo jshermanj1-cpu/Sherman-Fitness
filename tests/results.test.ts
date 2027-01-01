@@ -1,6 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { publishedCards, approveCard, withdrawCard } from '@/lib/challenge';
-import { mergeWork } from '@/client/store';
 import type { Db } from '@/lib/db';
 import { LIBRARY } from '@/lib/library';
 import { at, freshDb, join, newTeam, Person } from './helpers';
@@ -91,14 +90,6 @@ describe('finishing a workout', () => {
     const back = (await captain.post(`t/${pid}/undo`, { day: b.day, revision: 1, key: 'undo-key-2' })).data.result;
     expect(back.items.map((i: any) => i.done)).toEqual([true, true, false]); expect(back.level).toBe(3);
   });
-  it('joins checks from two devices', () => {
-    const local = { version: 'v', level: 2 as const, started: true, checks: [false, true], subs: [null, 'x'], timers: {}, finished: false, revision: 0 };
-    const saved = { level: 2 as const, revision: 1, items: [{ alt: 'y', done: true }, { alt: null, done: false }] };
-    expect(mergeWork(local, saved)).toMatchObject({ checks: [true, true], subs: ['y', 'x'], revision: 1 });
-    expect(mergeWork({ ...local, revision: 1 }, saved).checks).toEqual([false, true]);
-    expect(mergeWork(local, { ...saved, level: 1, items: [{ alt: null, done: true }] })).toMatchObject({ level: 1, checks: [true] });
-    expect(mergeWork(local, { level: null, revision: 2, items: [] })).toMatchObject({ checks: [false, true], revision: 2 });
-  });
   it('keeps an undone workout undone when an old request arrives late', async () => {
     at('2027-04-06T09:00:00Z');
     const { captain, pid } = await newTeam(), body = await captain.finishBody(pid);
@@ -174,6 +165,7 @@ describe('the daily workout', () => {
     expect((await publishedCards(db)).some((c) => c.id === card_id)).toBe(false);
   });
   it('serves only approved content in approved mode, and rests with an alert when there is none', async () => {
+    db = await freshDb(); // the test above withdraws a random card, which may be the one approved here
     process.env.CONTENT_MODE = 'approved';
     try {
       at('2027-07-06T09:00:00Z');

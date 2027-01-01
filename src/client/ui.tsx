@@ -73,18 +73,20 @@ export function ZoneSelect({ value, onChange }: { value: string; onChange: (z: s
   const all = value && !zones.includes(value) ? [value, ...zones] : zones;
   return <select dir="ltr" value={value} onChange={(e) => onChange(e.target.value)}>{all.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}</select>;
 }
-export function ReminderForm({ initial, purpose, onSave }: { initial: { enabled: boolean; days: number[]; time: string; zone: string }; purpose: 'captain' | 'personal'; onSave: (r: object) => Promise<string | null> }) {
+type Kept = { enabled: boolean; days: number[]; time: string; zone: string; early?: boolean };
+export function ReminderForm({ initial, purpose, onSave }: { initial: Kept; purpose: 'captain' | 'personal'; onSave: (r: object) => Promise<Kept | string> }) {
   const slot = slotFor(initial.time), moved = slot !== initial.time;
   const [r, set] = useState({ ...initial, time: slot }), [busy, setBusy] = useState(false), [said, say] = useState<{ ok: boolean; text: string } | null>(null);
-  const edit = (x: Partial<typeof r>) => { set({ ...r, ...x }); say(null); };
+  const edit = (x: Partial<typeof r>) => { set({ ...r, ...x, ...('time' in x || 'zone' in x ? { early: false } : {}) }); say(null); };
   return (
-    <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); const problem = await onSave({ ...r, purpose }); setBusy(false); say(problem ? { ok: false, text: problem } : { ok: true, text: r.enabled ? 'נשמר. המיילים יתחילו במועד הבא שבחרתם.' : 'נשמר. המיילים כבויים.' }); }}>
+    <form onSubmit={async (e) => { e.preventDefault(); setBusy(true); const saved = await onSave({ ...r, purpose }); setBusy(false); if (typeof saved !== 'string') set({ ...r, early: saved.early }); say(typeof saved === 'string' ? { ok: false, text: saved } : { ok: true, text: r.enabled ? 'נשמר. המיילים יתחילו במועד הבא שבחרתם.' : 'נשמר. המיילים כבויים.' }); }}>
       <label className="check"><input type="checkbox" checked={r.enabled} onChange={(e) => edit({ enabled: e.target.checked })} /><span>{purpose === 'captain' ? 'שלחו לי מייל כשמגיע הזמן לשתף' : 'תזכורת במייל'}</span></label>
       {r.enabled && <>
         <fieldset className="days"><legend>ימים</legend>{DAYS.map(([n, d]) => <label key={d}><input type="checkbox" checked={r.days.includes(n)} onChange={(e) => edit({ days: e.target.checked ? [...r.days, n] : r.days.filter((x) => x !== n) })} /><span>{d}</span></label>)}</fieldset>
         <label className="field">שעה<select dir="ltr" value={r.time} onChange={(e) => edit({ time: e.target.value })}>{SLOTS.map((s) => <option key={s}>{s}</option>)}</select></label>
         {moved && <p className="muted">השעה ששמרתם, <bdi>{initial.time}</bdi>, הותאמה ל-<bdi>{slot}</bdi>. לחצו על שמירה כדי לאשר.</p>}
         <p className="muted">המייל יוצא בשעה הזו או עד כחצי שעה אחריה.</p>
+        {r.early && <Notice>בחלק מהשנה השעה הזו קרובה מאוד לחצות של הקבוצה. בימים האלה המייל יישלח עד שעה מוקדם יותר, כדי שלא יתפספס.</Notice>}
         {purpose === 'captain' ? <p className="muted">לפי {zoneName(r.zone)}, השעון של הקבוצה</p> : <label className="field">אזור זמן<ZoneSelect value={r.zone} onChange={(zone) => edit({ zone })} /></label>}
       </>}
       <button className="btn second" disabled={busy}>{busy ? 'שומרים…' : 'שמירת תזכורות'}</button>
