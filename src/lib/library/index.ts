@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { CARD_SOURCES, type CardSource } from './cards';
 import { EXERCISES } from './exercises';
 import { OTHERS } from './others';
-import { PICTURES } from './pictures';
+import { artOf } from './pictures';
 import type { Card, Exercise, Item, Move } from './types';
 export * from './types';
 export { EXERCISES };
@@ -12,7 +12,7 @@ const describe = (e: Exercise, n: number) => (e.counting === 'seconds' ? `${e.ve
 function move(id: string, target: number): Move {
   const e = EXERCISES[id];
   if (!e) throw new Error(`Unknown exercise ${id}`);
-  return { exerciseId: id, text: describe(e, target), target, counting: e.counting, setup: e.setup, seated: !!e.seated, steps: e.steps, oneRep: e.oneRep };
+  return { exerciseId: id, text: describe(e, target), target, counting: e.counting, setup: e.setup, seated: !!e.seated, steps: e.steps, oneRep: e.oneRep, art: artOf(id) };
 }
 
 /** Alternating moves need an even count; everything else rounds to a whole number of at least 2. */
@@ -43,6 +43,11 @@ function others(id: string, target: number, level: string[]): Move[] {
 /** Adds the other exercises to a list that was saved without them. */
 export const withOthers = (level: Item[]): Item[] =>
   level.map((i) => (i.others || !OTHERS[i.exerciseId] ? i : { ...i, others: others(i.exerciseId, i.target, level.map((x) => x.exerciseId)) }));
+/** Brings an unreviewed saved list up to date: its other exercises, what can be done sitting, and its pictures. */
+export const refreshPreview = (level: Item[]): Item[] => {
+  const now = <T extends Move>(m: T): T => (EXERCISES[m.exerciseId] ? { ...m, seated: !!EXERCISES[m.exerciseId].seated, art: artOf(m.exerciseId) } : m);
+  return withOthers(level).map((i) => ({ ...now(i), alternatives: i.alternatives.map(now), others: i.others?.map(now) }));
+};
 /** The exercise a person switched to, or undefined if the line doesn't offer it. */
 export const swapFor = (i: Item, id: string | null | undefined) => [...i.alternatives, ...(i.others ?? [])].find((a) => a.exerciseId === id);
 
@@ -55,10 +60,7 @@ export const buildCard = (s: CardSource): Card => ({
 export const LIBRARY: Card[] = CARD_SOURCES.map(buildCard);
 
 /** Changes whenever anything a reviewer would see changes, pictures included, so an approval can't outlive an edit. */
-export const contentHash = (card: Card) => {
-  const ids = new Set(card.levels.flat().flatMap((i) => [i, ...i.alternatives, ...(i.others ?? [])]).map((m) => m.exerciseId));
-  return createHash('sha256').update(JSON.stringify([card, [...ids].sort().map((id) => PICTURES[id])])).digest('hex').slice(0, 16);
-};
+export const contentHash = (card: Card) => createHash('sha256').update(JSON.stringify(card)).digest('hex').slice(0, 16);
 
 /** Cards never change once built, so derived facts are worked out once each. */
 function once<T>(fn: (card: Card) => T) {

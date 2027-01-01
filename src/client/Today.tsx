@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { preferred } from '@/lib/library/prefer';
+import { fits, resolveLevel, variant, type Prefer } from '@/lib/library/prefer';
 import type { Item, Move } from '@/lib/library/types';
 import type { SavedItem } from '@/lib/results';
 import type { TodayView } from '@/lib/views';
@@ -16,10 +16,10 @@ type Level = 1 | 2 | 3;
 const SETUP = { floor: 'מקום על הרצפה', wall: 'קיר פנוי', chair: 'כיסא יציב', counter: 'משטח מטבח יציב' };
 const fresh = (v: TodayView, level: Level): Work => {
   const list = v.challenge.snapshot?.levels[level - 1] ?? [], prefer = v.member?.prefer ?? null;
-  return { version: v.challenge.version, level, started: false, checks: list.map(() => false), subs: list.map((i) => preferred(i, prefer)), timers: {}, finished: false, prefer, revision: v.member?.result.revision ?? 0 };
+  return { version: v.challenge.version, level, started: false, checks: list.map(() => false), subs: resolveLevel(list, prefer).subs, timers: {}, finished: false, prefer, revision: v.member?.result.revision ?? 0 };
 };
 const chosen = (item: Item, sub: string | null): Move => [...item.alternatives, ...(item.others ?? [])].find((a) => a.exerciseId === sub) ?? item;
-const needs = (moves: Move[]) => [...new Set(moves.flatMap((m) => m.setup))].map((s) => SETUP[s]);
+const needs = (moves: Move[], prefer: Prefer) => [...new Set(moves.flatMap((m) => variant(m, prefer).setup))].map((s) => SETUP[s]);
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} ו${xs.at(-1)}`);
 
 export function Today({ initial, invite = null, message = '' }: { initial: TodayView; invite?: string | null; message?: string }) {
@@ -126,7 +126,8 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
   const active = challenge.state === 'active' && !complete && !guestDone && state !== 'rest';
   const restNote = !member ? '' : member.weeklyRest ? 'היום יום המנוחה הקבוע שלך, אז הרצף נשמר.' : totals!.streak > 0 ? `הרצף שלך (${days(totals!.streak)}) ייקטע כשהיום ייסגר.` : '';
   const closing = new Date(view.resetsAt).getTime() - (Date.now() + skew) < 20 * 60_000;
-  const need = needs(items.map((i, n) => chosen(i, work.subs[n])));
+  const prefer = member?.prefer ?? null, suited = resolveLevel(items, prefer);
+  const need = needs(items.map((i, n) => chosen(i, work.subs[n])), prefer);
   const from = member?.cheers, cheers = from && (from.names.length ? `קיבלת 👏 מ: ${list([...from.names, ...(from.more ? [`עוד ${from.more}`] : [])])}` : from.more ? `קיבלת ${from.more} 👏` : '');
   const toGo = goal?.target ? goal.target - goal.done : null, crossed = toGo !== null && toGo <= 0;
   const goalLine = goal && (toGo === null ? `השלמנו יחד ${workouts(goal.done)} עד עכשיו. היעד הראשון ייקבע הלילה.` : crossed ? `הגענו ליעד! השבוע השלמנו יחד ${workouts(goal.done)}.` : `השבוע השלמנו יחד ${goal.done} מתוך ${goal.target} אימונים`);
@@ -183,8 +184,9 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
           {([1, 2, 3] as const).map((l) => <label key={l}><input type="radio" name="level" checked={work.level === l} disabled={!ready} onChange={() => pickLevel(l)} /><span><b>רמה {l}</b><small>{exercises(challenge.snapshot!.levels[l - 1].length)}</small></span></label>)}
         </fieldset>
         {work.started && <div className="progress"><p role="status">{left ? exercisesLeft(left) : 'כל התרגילים בוצעו'}</p><span aria-hidden="true">{work.checks.map((c, n) => <i key={n} className={c ? 'on' : ''} />)}</span></div>}
+        {suited.missing.length > 0 && <Notice>{suited.missing.length === items.length ? 'לאימון הזה' : 'לחלק מהתרגילים כאן'} אין היום אפשרות {prefer === 'seated' ? 'בישיבה' : 'בלי רצפה'}. אפשר לבחור רמה אחרת, להחליף תרגיל בעצמכם או לנוח היום. מה שסימנתם נשמר.</Notice>}
         <ol className="moves" aria-label={`התרגילים ברמה ${work.level}`}>
-          {items.map((item, n) => <MoveRow key={`${work.level}-${item.exerciseId}`} item={item} sitting={member?.prefer === 'seated'} sub={work.subs[n]} auto={!!member?.prefer && work.subs[n] === preferred(item, member.prefer)} started={work.started} done={work.checks[n]} next={work.started && n === next} timer={work.timers[n]}
+          {items.map((item, n) => <MoveRow key={`${work.level}-${item.exerciseId}`} item={item} prefer={prefer} sub={work.subs[n]} auto={work.subs[n] === suited.subs[n]} started={work.started} done={work.checks[n]} next={work.started && n === next} timer={work.timers[n]}
             onTimer={(t) => change({ ...work, timers: { ...work.timers, [n]: t } })} onSwap={() => setDialog({ swap: n })}
             onCheck={() => change({ ...work, checks: work.checks.map((c, i) => (i === n ? !c : c)) })} />)}
         </ol>
@@ -224,9 +226,9 @@ export function Today({ initial, invite = null, message = '' }: { initial: Today
       <button type="button" className="btn" onClick={() => setDialog(null)}>להשאיר את האימון</button><button type="button" className="btn second" disabled={busy} onClick={() => act('undo', {}, resume)}>להסיר מהספירה</button></Dialog>}
     {dialog === 'share' && <ShareResult title={crossed ? 'לשתף את ההישג' : 'שיתוף התוצאה שלי'} text={crossed ? `הגענו ליעד יחד! השבוע השלמנו ${workouts(goal!.done)} ב${team.name} 🎉` : `סיימתי את האתגר של היום עם ${team.name}. ${totals!.week === 1 ? 'האימון הראשון שלי השבוע!' : `כבר ${workouts(totals!.week)} השבוע!`}`} onClose={() => setDialog(null)} />}
     {dialog && typeof dialog === 'object' && 'level' in dialog && <Dialog title={`לעבור לרמה ${dialog.level}?`} onClose={() => setDialog(null)}>
-      <ul className="preview-list">{challenge.snapshot!.levels[dialog.level - 1].map((i) => <li key={i.exerciseId}>{chosen(i, preferred(i, member?.prefer ?? null)).text}</li>)}</ul><p>הרשימה תתחיל מההתחלה.</p>
+      <ul className="preview-list">{challenge.snapshot!.levels[dialog.level - 1].map((i, n, l) => <li key={i.exerciseId}>{chosen(i, resolveLevel(l, prefer).subs[n]).text}</li>)}</ul><p>הרשימה תתחיל מההתחלה.</p>
       <button type="button" className="btn" onClick={() => { setWork({ ...fresh(view, dialog.level), started: true }); setDialog(null); }}>לעבור לרמה {dialog.level}</button><button type="button" className="btn second" onClick={() => setDialog(null)}>להישאר ברמה {work.level}</button></Dialog>}
-    {dialog && typeof dialog === 'object' && 'swap' in dialog && <Swap item={items[dialog.swap]} current={work.subs[dialog.swap]} onClose={() => setDialog(null)} onPick={(sub) => {
+    {dialog && typeof dialog === 'object' && 'swap' in dialog && <Swap item={items[dialog.swap]} prefer={prefer} current={work.subs[dialog.swap]} onClose={() => setDialog(null)} onPick={(sub) => {
       const n = dialog.swap, { [n]: _, ...timers } = work.timers;
       if (sub !== work.subs[n]) setWork({ ...work, subs: work.subs.map((s, i) => (i === n ? sub : s)), checks: work.checks.map((c, i) => (i === n ? false : c)), timers });
       setDialog(null);
@@ -238,18 +240,18 @@ const party = (m: NonNullable<NonNullable<TodayView['member']>['milestone']>) =>
   m.kind === 'first' ? '🎉 האימון הראשון שלך! איזו התחלה.' : m.kind === 'back' ? '🎉 כיף שחזרת! ממשיכים מכאן.' : `🎉 ${m.all} אימונים! כל הכבוד.`;
 const Confetti = () => <span className="confetti" aria-hidden="true">{Array.from({ length: 16 }, (_, i) => <i key={i} />)}</span>;
 
-function MoveRow({ item, sub, auto, sitting, started, done, next, timer, onTimer, onSwap, onCheck }: { item: Item; sub: string | null; auto: boolean; sitting: boolean; started: boolean; done: boolean; next: boolean; timer?: Timer; onTimer: (t: Timer) => void; onSwap: () => void; onCheck: () => void }) {
-  const [open, setOpen] = useState(false), move = chosen(item, sub);
+function MoveRow({ item, sub, auto, prefer, started, done, next, timer, onTimer, onSwap, onCheck }: { item: Item; sub: string | null; auto: boolean; prefer: Prefer; started: boolean; done: boolean; next: boolean; timer?: Timer; onTimer: (t: Timer) => void; onSwap: () => void; onCheck: () => void }) {
+  const [open, setOpen] = useState(false), move = chosen(item, sub), way = variant(move, prefer);
   // The button keeps its place in the page when a row folds, so keyboard focus stays on it.
   return (
     <li className={`move${done ? ' is-done' : ''}${next ? ' is-next' : ''}`}>
       {next && <p className="next">הבא בתור</p>}
       <h2>{done && <span className="ok"><span aria-hidden="true">✓</span> בוצע</span>}{move.text}</h2>
       {!done && <>
-        <Picture id={move.exerciseId} seated={sitting && move.seated} />
-        {sitting && move.seated && !move.setup.includes('chair') && <p className="needs">אפשר בישיבה</p>}
-        {sub && <p className="muted">{auto && 'הוחלף לפי ההעדפה שלך. '}במקום: {item.text}</p>}
-        {move.setup.length > 0 && <p className="needs">צריך {list(needs([move]))}</p>}
+        <Picture move={move} seated={way.seated} />
+        {!fits(move, prefer) && <p className="needs unfit">{auto ? 'לא מתאים להעדפה שלך, ואין לו תחליף מתאים היום.' : 'בחירה שלך. היא לא לפי ההעדפה ששמרת.'}</p>}
+        {sub && <p className="muted">{auto && prefer && 'הוחלף לפי ההעדפה שלך. '}במקום: {item.text}</p>}
+        {way.setup.length > 0 && <p className="needs">צריך {list(needs([move], prefer))}</p>}
         {started && move.counting === 'seconds' && <Countdown seconds={move.target} timer={timer ?? { elapsed: 0, since: null }} onChange={onTimer} />}
       </>}
       {started && <button key="mark" type="button" className={`btn mark${done ? ' quiet' : next ? '' : ' second'}`} onClick={onCheck}>{done ? 'ביטול סימון' : 'סיימתי את התרגיל'}<span className="sr">: {move.text}</span></button>}
@@ -263,16 +265,16 @@ function MoveRow({ item, sub, auto, sitting, started, done, next, timer, onTimer
 }
 const HowTo = ({ move }: { move: Move }) => <div className="how"><ol>{move.steps.map((s) => <li key={s}>{s}</li>)}</ol><p><strong>{move.counting === 'seconds' ? 'זמן:' : 'איך סופרים:'}</strong> {move.oneRep}</p></div>;
 
-function Swap({ item, current, onPick, onClose }: { item: Item; current: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
+function Swap({ item, prefer, current, onPick, onClose }: { item: Item; prefer: Prefer; current: string | null; onPick: (id: string | null) => void; onClose: () => void }) {
   const [pick, setPick] = useState(current ?? item.alternatives[0].exerciseId);
   const groups: [string, Move[]][] = [['אפשרות קלה יותר', item.alternatives], ['תרגיל אחר', item.others ?? []], ['התרגיל המקורי', [item]]];
   return (
     <Dialog title="החלפת תרגיל" onClose={onClose}>
       <p>במקום: {item.text}. כל בחירה נחשבת אותו דבר.</p>
       {groups.map(([title, moves]) => moves.length > 0 && <fieldset key={title} className="options"><legend>{title}</legend>
-        {moves.map((m) => <label key={m.exerciseId}><input type="radio" name="swap" checked={pick === m.exerciseId} onChange={() => setPick(m.exerciseId)} /><span><b>{m.text}</b><small>{m.setup.length ? `צריך ${list(needs([m]))}` : 'בלי ציוד'}</small></span></label>)}
+        {moves.map((m) => <label key={m.exerciseId}><input type="radio" name="swap" checked={pick === m.exerciseId} onChange={() => setPick(m.exerciseId)} /><span><b>{m.text}</b><small>{variant(m, prefer).setup.length ? `צריך ${list(needs([m], prefer))}` : 'בלי ציוד'}{!fits(m, prefer) && ' · לא לפי ההעדפה שלך'}</small></span></label>)}
       </fieldset>)}
-      <Picture id={pick} />
+      <Picture move={chosen(item, pick)} seated={variant(chosen(item, pick), prefer).seated} />
       <HowTo move={chosen(item, pick)} />
       <div className="choose"><button type="button" className="btn" onClick={() => onPick(pick === item.exerciseId ? null : pick)}>לבחור בתרגיל הזה</button></div>
     </Dialog>
