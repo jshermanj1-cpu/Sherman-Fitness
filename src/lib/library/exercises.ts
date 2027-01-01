@@ -1,0 +1,80 @@
+import type { Counting, Exercise, Family, Setup } from './types';
+
+type Row = [id: string, name: string, counting: Counting, family: Family, setup: Setup[], steps: string[], oneRep: string,
+  easier: Exercise['easier'], verb?: string];
+const A = (id: string, ratio = 1) => ({ id, ratio });
+
+// PREVIEW CONTENT. Written as a starting point for a qualified reviewer, not as professional advice.
+const rows: Row[] = [
+  // Push
+  ['push-up', 'push-ups', 'reps', 'push', ['floor'], ['Put your hands on the floor, a little wider than your shoulders.', 'Keep your body in one straight line, on your toes or your knees.', 'Bend your elbows to lower your chest, then press back up.'], 'Down and back up is one.', [A('wall-push-up'), A('counter-push-up', 0.8), A('seated-press')]],
+  ['counter-push-up', 'counter push-ups', 'reps', 'push', ['counter'], ['Put both hands on the edge of a sturdy, fixed counter.', 'Step back until your body makes a straight slope.', 'Bend your elbows to bring your chest closer, then press away.'], 'In and back out is one.', [A('wall-push-up'), A('seated-press')]],
+  ['wall-push-up', 'wall push-ups', 'reps', 'push', ['wall'], ['Stand at arm’s length from a wall with your hands flat on it.', 'Bend your elbows to bring your chest toward the wall.', 'Press back until your arms are straight.'], 'In and back out is one.', [A('seated-press')]],
+  ['seated-press', 'seated chest presses', 'reps', 'push', ['chair'], ['Sit tall on a steady chair with your hands by your chest.', 'Slowly press both hands forward until your arms are nearly straight.', 'Draw them back in.'], 'Out and back in is one.', [A('shoulder-roll', 0.6)]],
+  // Squat
+  ['squat', 'squats', 'reps', 'squat', [], ['Stand with your feet about shoulder width apart.', 'Bend your knees and sit your hips back as if toward a chair.', 'Go only as low as feels comfortable, then stand up.'], 'Down and back up is one.', [A('chair-stand', 0.7), A('mini-squat'), A('seated-leg-extension')]],
+  ['mini-squat', 'mini squats', 'reps', 'squat', [], ['Stand tall, with a wall or chair back nearby for balance.', 'Bend your knees a little, keeping your chest up.', 'Straighten your legs to stand tall again.'], 'Down and back up is one.', [A('seated-leg-extension')]],
+  ['chair-stand', 'chair stands', 'reps', 'squat', ['chair'], ['Sit near the front of a steady chair with your feet flat.', 'Lean forward a little and stand up, using your hands if you need them.', 'Sit back down slowly.'], 'Up and back down is one.', [A('seated-leg-extension'), A('mini-squat')]],
+  ['seated-leg-extension', 'seated leg lifts total', 'total', 'squat', ['chair'], ['Sit tall on a steady chair.', 'Slowly straighten one knee until your leg is out in front.', 'Lower it and change legs.'], 'Each leg lift is one. Count both legs together.', [A('seated-heel-dig')]],
+  ['step-back', 'step-backs total', 'total', 'squat', [], ['Stand tall, near a wall if you would like support.', 'Step one foot back and bend both knees a little.', 'Step back in and change legs.'], 'Each step back is one. Count both legs together.', [A('leg-curl'), A('seated-leg-extension')]],
+  // Core
+  ['sit-up', 'sit-ups', 'reps', 'core', ['floor'], ['Lie on your back with your knees bent and feet flat.', 'Breathe out and curl your head and shoulders up. Come up only as far as is comfortable.', 'Lower slowly.'], 'Up and back down is one.', [A('seated-lean-back'), A('knee-lift')]],
+  ['seated-lean-back', 'seated lean-backs', 'reps', 'core', ['chair'], ['Sit near the front of a steady chair with your feet flat.', 'Keep your back long and lean back a little without touching the chair back.', 'Come back to sitting tall.'], 'Back and up again is one.', [A('seated-knee-lift')]],
+  ['knee-lift', 'standing knee lifts total', 'total', 'core', [], ['Stand tall, holding a wall or chair back if you like.', 'Lift one knee to a comfortable height.', 'Lower it and change legs.'], 'Each knee lift is one. Count both legs together.', [A('seated-knee-lift')]],
+  ['seated-knee-lift', 'seated knee lifts total', 'total', 'core', ['chair'], ['Sit tall near the front of a steady chair.', 'Lift one knee a little way up.', 'Lower it and change legs.'], 'Each knee lift is one. Count both legs together.', [A('seated-heel-raise')]],
+  ['heel-slide', 'heel slides total', 'total', 'core', ['floor'], ['Lie on your back with your knees bent.', 'Slide one heel away until your leg is nearly straight.', 'Slide it back and change legs.'], 'Each slide out and back is one. Count both legs together.', [A('seated-heel-slide'), A('knee-lift')]],
+  ['seated-heel-slide', 'seated heel slides total', 'total', 'core', ['chair'], ['Sit tall on a steady chair with your feet flat.', 'Slide one heel forward along the floor.', 'Slide it back and change legs.'], 'Each slide is one. Count both legs together.', [A('seated-heel-raise')]],
+  ['bird-dog', 'bird dogs total', 'total', 'core', ['floor'], ['Start on your hands and knees with a flat back.', 'Reach one arm forward and the opposite leg back.', 'Return with control and change sides.'], 'Each reach is one. Count both sides together.', [A('wall-bird-dog'), A('seated-knee-lift')]],
+  ['wall-bird-dog', 'wall reaches total', 'total', 'core', ['wall'], ['Stand facing a wall with both hands on it.', 'Reach one hand up the wall and the opposite foot back.', 'Return and change sides.'], 'Each reach is one. Count both sides together.', [A('seated-reach')]],
+  ['dead-bug', 'dead bugs total', 'total', 'core', ['floor'], ['Lie on your back with your knees bent in the air and arms pointing up.', 'Lower one heel toward the floor while your back stays still.', 'Bring it back and change legs.'], 'Each heel lowered is one. Count both legs together.', [A('seated-knee-lift'), A('knee-lift')]],
+  ['plank', 'plank', 'seconds', 'core', ['floor'], ['Rest on your forearms, on your knees or toes.', 'Keep a straight line from your shoulders to your hips.', 'Breathe steadily. Stop early if you need to.'], 'Hold until the time is up. Breaks are fine.', [A('wall-plank'), A('seated-march')], 'Plank'],
+  ['wall-plank', 'wall plank', 'seconds', 'core', ['wall'], ['Put your forearms on a wall at shoulder height.', 'Step your feet back until you are leaning slightly.', 'Keep your body straight and breathe.'], 'Hold until the time is up. Breaks are fine.', [A('seated-march')], 'Lean in a wall plank'],
+  // March
+  ['march', 'march', 'seconds', 'march', [], ['Stand tall and march on the spot.', 'Lift your feet as high as is comfortable.', 'Let your arms swing.'], 'Keep moving until the time is up. Breaks are fine.', [A('seated-march')], 'March'],
+  ['seated-march', 'seated march', 'seconds', 'march', ['chair'], ['Sit tall on a steady chair.', 'Lift one foot and then the other, as if marching.', 'Let your arms swing if you like.'], 'Keep moving until the time is up. Breaks are fine.', [{ id: 'ankle-circle', target: 4 }], 'March sitting down'],
+  ['heel-tap', 'heel taps total', 'total', 'march', [], ['Stand tall.', 'Tap one heel on the floor in front of you.', 'Bring it back and change feet.'], 'Each tap is one. Count both feet together.', [A('seated-heel-dig')]],
+  ['seated-heel-dig', 'seated heel taps total', 'total', 'march', ['chair'], ['Sit tall on a steady chair.', 'Tap one heel on the floor in front of you.', 'Bring it back and change feet.'], 'Each tap is one. Count both feet together.', [A('seated-heel-raise')]],
+  ['step-forward', 'forward steps total', 'total', 'march', [], ['Stand tall with space in front of you.', 'Step one foot forward, then bring it back.', 'Change feet.'], 'Each step forward is one. Count both feet together.', [A('seated-heel-dig')]],
+  // Side
+  ['side-step', 'side steps total', 'total', 'side', [], ['Stand tall with space on both sides.', 'Step one foot out to the side and bring the other to meet it.', 'Step back the other way.'], 'Each step to a side is one. Count both directions together.', [A('seated-side-tap')]],
+  ['step-touch', 'step touches total', 'total', 'side', [], ['Step to one side and tap your other foot beside it.', 'Step back the other way and tap.', 'Keep an easy rhythm.'], 'Each tap is one. Count both sides together.', [A('seated-side-tap')]],
+  ['side-leg-lift', 'side leg lifts total', 'total', 'side', ['chair'], ['Stand behind a steady chair and hold its back.', 'Lift one leg a little way out to the side, toes facing forward.', 'Lower it and change legs.'], 'Each lift is one. Count both legs together.', [A('seated-side-tap')]],
+  ['seated-side-tap', 'seated side taps total', 'total', 'side', ['chair'], ['Sit tall on a steady chair.', 'Tap one foot out to the side and bring it back.', 'Change feet.'], 'Each tap is one. Count both feet together.', [A('seated-heel-raise')]],
+  // Hinge
+  ['glute-bridge', 'bridges', 'reps', 'hinge', ['floor'], ['Lie on your back with your knees bent and feet flat.', 'Press through your feet to lift your hips.', 'Lower slowly.'], 'Up and back down is one.', [A('back-leg-reach'), A('seated-squeeze')]],
+  ['hip-hinge', 'hip hinges', 'reps', 'hinge', [], ['Stand with soft knees and your hands on your hips.', 'Push your hips back and tip forward with a long back.', 'Stand tall again.'], 'Forward and back up is one.', [A('seated-hinge')]],
+  ['seated-hinge', 'seated hinges', 'reps', 'hinge', ['chair'], ['Sit near the front of a steady chair with your feet flat.', 'Tip forward a little from your hips with a long back.', 'Come back to sitting tall.'], 'Forward and back up is one.', [A('seated-squeeze')]],
+  ['back-leg-reach', 'back leg lifts total', 'total', 'hinge', ['chair'], ['Stand behind a steady chair and hold its back.', 'Move one leg back a little, keeping your body upright.', 'Bring it in and change legs.'], 'Each lift is one. Count both legs together.', [A('seated-squeeze')]],
+  ['seated-squeeze', 'seated squeezes', 'reps', 'hinge', ['chair'], ['Sit tall on a steady chair.', 'Gently squeeze your bottom muscles for a slow breath.', 'Relax fully.'], 'Squeeze and relax is one.', [A('seated-heel-raise')]],
+  ['leg-curl', 'standing leg curls total', 'total', 'hinge', ['chair'], ['Stand behind a steady chair and hold its back.', 'Bend one knee to bring your heel up behind you.', 'Lower it and change legs.'], 'Each curl is one. Count both legs together.', [A('seated-heel-slide')]],
+  // Calf and ankle
+  ['calf-raise', 'calf raises', 'reps', 'calf', ['chair'], ['Stand behind a steady chair and hold its back.', 'Rise onto the balls of your feet.', 'Lower slowly.'], 'Up and back down is one.', [A('seated-heel-raise')]],
+  ['toe-raise', 'toe raises', 'reps', 'calf', ['chair'], ['Stand behind a steady chair and hold its back.', 'Keep your heels down and lift your toes.', 'Lower slowly.'], 'Up and back down is one.', [A('seated-heel-raise')]],
+  ['seated-heel-raise', 'seated heel raises', 'reps', 'calf', ['chair'], ['Sit tall on a steady chair with your feet flat.', 'Lift both heels, keeping your toes down.', 'Lower slowly.'], 'Up and back down is one.', [A('ankle-circle', 0.5)]],
+  ['ankle-circle', 'ankle circles each side', 'each side', 'calf', ['chair'], ['Sit tall on a steady chair and lift one foot a little.', 'Draw a slow circle with your toes.', 'Do all your circles, then change feet.'], 'One full circle is one. Do the full number with each foot.', [A('seated-heel-raise', 0.5)]],
+  ['heel-toe-step', 'heel-to-toe steps total', 'total', 'calf', ['wall'], ['Stand beside a wall with your fingertips on it.', 'Place one heel just in front of your other toes.', 'Take slow steps in a line, turning when you need to.'], 'Each step is one. Count both feet together.', [A('heel-tap'), A('seated-heel-dig')]],
+  // Upper mobility
+  ['shoulder-roll', 'shoulder rolls', 'reps', 'upper-mobility', [], ['Sit or stand tall with your arms relaxed.', 'Lift your shoulders, then roll them back and down.', 'Move slowly and breathe.'], 'One full circle is one.', [A('shoulder-shrug')]],
+  ['shoulder-shrug', 'small shoulder shrugs', 'reps', 'upper-mobility', [], ['Sit or stand tall with your arms relaxed.', 'Lift your shoulders a little.', 'Let them drop gently.'], 'Up and down is one.', [A('shoulder-roll', 0.5)]],
+  ['arm-circle', 'arm circles', 'reps', 'upper-mobility', [], ['Stand or sit with space around you.', 'Hold your arms out to the sides, as high as is comfortable.', 'Draw small, slow circles.'], 'One full circle is one.', [A('shoulder-roll')]],
+  ['chest-opener', 'chest openers', 'reps', 'upper-mobility', [], ['Sit or stand tall with your arms in front of you.', 'Open your arms wide and breathe in.', 'Bring them back together and breathe out.'], 'Open and close is one.', [A('shoulder-roll')]],
+  ['seated-reach', 'seated reaches total', 'total', 'upper-mobility', ['chair'], ['Sit tall on a steady chair.', 'Reach one arm up as high as is comfortable.', 'Lower it and change arms.'], 'Each reach is one. Count both arms together.', [A('shoulder-roll')]],
+  ['wrist-circle', 'wrist circles', 'reps', 'upper-mobility', [], ['Hold your hands in front of you, relaxed.', 'Draw slow circles with both wrists.', 'Change direction halfway.'], 'One full circle is one.', [A('shoulder-shrug')]],
+  // Spine mobility
+  ['seated-turn', 'seated turns total', 'total', 'spine-mobility', ['chair'], ['Sit tall on a steady chair with your arms crossed.', 'Turn your upper body gently to one side.', 'Come back to the middle and change sides.'], 'Each turn is one. Count both sides together.', [A('shoulder-roll')]],
+  ['cat-cow', 'cat-cows', 'reps', 'spine-mobility', ['floor'], ['Start on your hands and knees.', 'Round your back up gently toward the ceiling.', 'Then let your chest open forward.'], 'Rounding and opening is one.', [A('seated-cat-cow')]],
+  ['seated-cat-cow', 'seated back bends', 'reps', 'spine-mobility', ['chair'], ['Sit tall with your hands on your knees.', 'Round your back gently and look down.', 'Then lift your chest and look ahead.'], 'Rounding and lifting is one.', [A('shoulder-roll')]],
+  ['side-bend', 'side bends total', 'total', 'spine-mobility', [], ['Sit or stand tall with your arms by your sides.', 'Slide one hand down your side, bending gently.', 'Come back up and change sides.'], 'Each bend is one. Count both sides together.', [A('seated-turn')]],
+  // Posture
+  ['wall-slide', 'wall slides', 'reps', 'posture', ['wall'], ['Stand with your back against a wall and your elbows bent.', 'Slide your arms up the wall as far as is comfortable.', 'Slide them back down.'], 'Up and back down is one.', [A('blade-squeeze')]],
+  ['blade-squeeze', 'shoulder blade squeezes', 'reps', 'posture', [], ['Sit or stand tall with your elbows bent by your sides.', 'Draw your shoulder blades gently together.', 'Relax.'], 'Squeeze and relax is one.', [A('shoulder-roll')]],
+  ['bent-row', 'pretend rows', 'reps', 'posture', [], ['Stand with soft knees and tip forward a little.', 'Reach both arms down, then pull your elbows back.', 'Lower your arms slowly.'], 'Pull and lower is one.', [A('blade-squeeze')]],
+  // Arms
+  ['punch', 'slow punches total', 'total', 'arms', [], ['Stand with your feet apart and your hands by your chin.', 'Reach one fist forward, keeping the elbow soft.', 'Bring it back and change arms.'], 'Each punch is one. Count both arms together.', [A('seated-punch')]],
+  ['seated-punch', 'seated punches total', 'total', 'arms', ['chair'], ['Sit tall on a steady chair with your hands by your chin.', 'Reach one fist forward, keeping the elbow soft.', 'Bring it back and change arms.'], 'Each punch is one. Count both arms together.', [A('seated-reach')]],
+  ['overhead-reach', 'overhead reaches total', 'total', 'arms', [], ['Stand tall with your hands by your shoulders.', 'Reach one arm up as high as is comfortable.', 'Lower it and change arms.'], 'Each reach is one. Count both arms together.', [A('seated-reach')]],
+];
+
+export const EXERCISES: Record<string, Exercise> = Object.fromEntries(rows.map(
+  ([id, name, counting, family, setup, steps, oneRep, easier, verb]) =>
+    [id, { id, name, counting, family, setup, steps, oneRep, easier, verb, seated: setup.includes('chair') && /^seated|ankle/.test(id) }]));

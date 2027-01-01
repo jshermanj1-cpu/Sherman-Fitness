@@ -1,0 +1,71 @@
+# Team Daily
+
+A mobile website for small, private groups who do one short workout a day. People open a link from WhatsApp, pick one of three levels and get started. Every finished day counts as one workout for the team.
+
+> **The workouts are not approved for real use yet.** All 37 cards are a preview library. A qualified fitness professional must review them first. Until then, a production site shows a rest day instead of a workout.
+
+## Run it on your computer
+
+Needs Node 22 or newer. There is nothing else to set up: development uses a local database in `.data/`.
+
+```
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. Sign-in codes and reminder emails appear at http://localhost:3000/dev/outbox instead of being sent.
+
+| Command | What it does |
+|---|---|
+| `npm test` | Runs all tests. Set `TEST_DATABASE_URL` to run them on PostgreSQL. |
+| `npm run simulate` | Simulates a year of workouts for 20 teams and reports repeats and spacing. |
+| `npm run jobs -- --once` | Runs the scheduled job once against a running site. |
+
+## Put it online
+
+1. Create a PostgreSQL database and an SMTP email account. Any provider works.
+2. Set the variables in [.env.example](.env.example) on your host. `APP_URL`, `DATABASE_URL`, `AUTH_SECRET`, `CRON_SECRET`, `SMTP_URL` and `MAIL_FROM` are required.
+3. Run `npm run db:migrate`, then `npm run build` and `npm start`.
+4. Have a scheduler call `/api/cron` every 5 minutes with the header `Authorization: Bearer <CRON_SECRET>`. If your host has no scheduler, keep `npm run jobs` running. It is safe to run late, twice or in parallel.
+
+Your host's proxy must set `X-Forwarded-For` itself, because sign-in limits per network rely on it.
+
+## Approve workouts
+
+1. Give [docs/CONTENT-REVIEW.md](docs/CONTENT-REVIEW.md) to the reviewer.
+2. Make their changes in `src/lib/library/`. Raise a card's `version` when you change it, then run `npm run content -- sheet`.
+3. Approve each card: `npm run content -- approve push-squat "Reviewer name"`. `npm run content -- list` shows what is left.
+
+An approval covers the exact text reviewed. Any later edit needs a new approval. Aim for at least 30 approved cards, including 10 gentle ones and the reserve cards.
+
+**Emergency stop:** `npm run content -- withdraw push-squat "Your name" "reason"`. This takes the workout down for every team at once, keeps credit already earned and protects everyone's streak.
+
+For a private test before the review, set `CONTENT_MODE=preview`. Every workout then carries a notice.
+
+## Where things are
+
+| Path | Contents |
+|---|---|
+| `src/lib/library/` | Exercises and workout cards |
+| `src/lib/selection.ts` | Rules for choosing each day's workout |
+| `src/lib/scoring.ts`, `goals.ts`, `results.ts` | Streaks, ranks, weekly goal, finishing and undo |
+| `src/lib/reminders.ts` | Scheduled job, emails and WhatsApp text |
+| `src/server/api.ts` | Every API route |
+| `src/client/` | Screens |
+| `tests/` | Tests for sections 4 to 6 of the brief and the release checklist |
+
+## Decisions the brief left open
+
+- **Sign-in** is built in (hashed six-digit codes, rate limits, 180-day sessions) instead of using an outside sign-in service, so the code can be typed without leaving the page.
+- **First weekly goal** counts the team's first day as one of the days remaining, because workouts done that day already count toward it.
+- **Finishing after an undo on another device** asks the person to check and tap Finish again. This stops a delayed request from bringing an undone workout back.
+- **An email whose outcome is unclear** is reported as failed and not sent again, so nobody gets it twice.
+
+## Not tested yet
+
+- Real iPhones and Android phones, WhatsApp's own browser, and the handoff to the WhatsApp app
+- A screen reader
+- Sending through a real email provider
+- First-time users, and the two-week pilot
+
+The [captain guide](docs/CAPTAIN-GUIDE.md) is one page you can send to captains.

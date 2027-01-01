@@ -1,0 +1,129 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { publishedCards, approveCard, withdrawCard } from '@/lib/challenge';
+import type { Db } from '@/lib/db';
+import { LIBRARY } from '@/lib/library';
+import { at, freshDb, join, newTeam, Person } from './helpers';
+
+let db: Db;
+beforeAll(async () => { db = await freshDb(); });
+
+describe('finishing a workout', () => {
+  it('follows the Sunny example through the API', async () => {
+    at('2027-03-04T09:00:00Z');
+    const { invite, pid } = await newTeam(), sunny = await join(invite, 'Sunny');
+    for (const d of ['05', '06', '07']) { at(`2027-03-${d}T09:00:00Z`); expect((await sunny.finish(pid)).status).toBe(200); }
+    at('2027-03-08T09:00:00Z');
+    expect((await sunny.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ week: 0, streak: 3 });
+    expect((await sunny.finish(pid, 1)).data.totals).toMatchObject({ week: 1, streak: 4 });
+    at('2027-03-09T09:00:00Z');
+    const t = (await sunny.get(`t/${pid}/today`)).data;
+    expect((await sunny.post(`t/${pid}/rest`, { day: t.day, revision: 0, key: 'rest-key-1' })).data.result.state).toBe('rest');
+    at('2027-03-10T09:00:00Z');
+    expect((await sunny.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ week: 1, streak: 0, best: 4 });
+  });
+  it('gives one credit at any level, with substitutes, and remembers the level', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, invite, pid } = await newTeam(), b = await join(invite, 'Bo'), c = await join(invite, 'Cy');
+    await captain.finish(pid, 1); await b.finish(pid, 3); await c.finish(pid, 2, true);
+    const v = (await captain.get(`t/${pid}/today`)).data.member;
+    expect(v.goal.done).toBe(3); expect(v.totals.all).toBe(1);
+    expect((await b.get(`t/${pid}/today`)).data.member.level).toBe(3);
+  });
+  it('never double-counts a double tap, a retry or a second device', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), body = await captain.finishBody(pid);
+    const all = await Promise.all([body, body, { ...body, key: 'another-device' }, { ...body, key: 'third-device' }].map((b) => captain.post(`t/${pid}/finish`, b)));
+    expect(all.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    expect(all.at(-1)!.data.totals.all).toBe(1); expect(all.at(-1)!.data.goal.done).toBe(1);
+  });
+  it('keeps an undone workout undone when an old request arrives late', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), body = await captain.finishBody(pid);
+    await captain.post(`t/${pid}/finish`, body);
+    const undone = await captain.post(`t/${pid}/undo`, { day: body.day, revision: 0, key: 'undo-key-1' });
+    expect(undone.data).toMatchObject({ result: { state: 'undone', revision: 1, level: 1 }, totals: { week: 0, all: 0, streak: 0, best: 0 }, goal: { done: 0 } });
+    expect(undone.data.result.items).toHaveLength(1);
+    for (const late of [body, { ...body, key: 'never-arrived-before' }]) expect((await captain.post(`t/${pid}/finish`, late)).data.error.code).toBe('changed_elsewhere');
+    expect((await captain.get(`t/${pid}/today`)).data.member.totals.all).toBe(0);
+    expect((await captain.finish(pid)).data.totals.all).toBe(1);
+    await captain.post(`t/${pid}/undo`, { day: body.day, revision: 0, key: 'undo-key-1' }); // late undo retry
+    expect((await captain.get(`t/${pid}/today`)).data.member.totals.all).toBe(1);
+  });
+  it('checks the day, the version and every row', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), body = await captain.finishBody(pid, 3);
+    const code = async (b: object) => (await captain.post(`t/${pid}/finish`, { ...body, ...b })).data.error.code;
+    expect(await code({ items: body.items.slice(1) })).toBe('bad_items');
+    expect(await code({ items: body.items.map((i: any) => ({ ...i, done: false })) })).toBe('not_finished');
+    expect(await code({ items: body.items.map((i: any) => ({ ...i, alt: 'made-up' })) })).toBe('bad_items');
+    expect(await code({ version: 'old' })).toBe('wrong_version');
+    expect(await code({ day: '2027-04-07' })).toBe('day_closed');
+    expect(await code({ day: 'soon' })).toBe('bad_day');
+  });
+  it('closes at team midnight but still honours a save accepted before it', async () => {
+    at('2027-04-06T22:59:30Z'); // 23:59:30 in London
+    const { captain, invite, pid } = await newTeam(), late = await join(invite, 'Late');
+    const a = await captain.finishBody(pid), b = await late.finishBody(pid);
+    expect((await captain.post(`t/${pid}/finish`, a)).status).toBe(200);
+    at('2027-04-06T23:00:00Z');
+    expect((await captain.post(`t/${pid}/finish`, a)).status).toBe(200);
+    expect((await late.post(`t/${pid}/finish`, b)).data.error).toMatchObject({ code: 'day_closed' });
+    const t = (await late.get(`t/${pid}/today`)).data;
+    expect(t.day).toBe('2027-04-07'); expect(t.member.totals.all).toBe(0);
+    expect((await captain.post(`t/${pid}/undo`, { day: a.day, revision: 0, key: 'undo-late-1' })).data.error.code).toBe('day_closed');
+  });
+  it('saves unfinished work without credit and shows it in the calendar', async () => {
+    at('2027-04-06T09:00:00Z');
+    const { captain, pid } = await newTeam(), body = await captain.finishBody(pid, 2);
+    body.items[1].done = false;
+    expect((await captain.post(`t/${pid}/partial`, body)).data).toMatchObject({ result: { state: 'partial' }, totals: { all: 0 } });
+    at('2027-04-07T09:00:00Z'); await captain.finish(pid, 1, true);
+    at('2027-04-09T09:00:00Z');
+    const { days } = (await captain.get(`t/${pid}/progress`)).data;
+    expect(days.slice(4, 10).map((d: any) => d.status)).toEqual(['none', 'unfinished', 'complete', 'missed', 'open', 'none']);
+    expect(days[6].items[0].easier).toBe(true);
+  });
+});
+
+describe('the daily workout', () => {
+  it('is the same for simultaneous first visitors and stays put', async () => {
+    at('2027-05-04T09:00:00Z');
+    const { pid } = await newTeam();
+    at('2027-05-05T09:00:00Z');
+    const versions = await Promise.all(Array.from({ length: 12 }, async () => (await new Person().get(`t/${pid}/today`)).data.challenge.version));
+    expect(new Set([...versions, (await new Person().get(`t/${pid}/today`)).data.challenge.version]).size).toBe(1);
+    at('2027-05-06T09:00:00Z');
+    expect((await new Person().get(`t/${pid}/today`)).data.challenge.version).not.toBe(versions[0]);
+  });
+  it('withdraws unsafe content, keeping earned credit and everyone’s streak', async () => {
+    at('2027-06-01T09:00:00Z');
+    const { captain, invite, pid } = await newTeam(), other = await join(invite, 'Other');
+    await captain.finish(pid); await other.finish(pid);
+    at('2027-06-02T09:00:00Z');
+    await captain.finish(pid);
+    const waiting = await other.finishBody(pid), [{ card_id }] = await db.query(`select card_id from daily_challenges c join teams t on t.id=c.team_id where t.public_id=$1 and day='2027-06-02'`, [pid]);
+    await withdrawCard(db, card_id, 'Tester', 'unsafe');
+    expect((await other.get(`t/${pid}/today`)).data.challenge).toMatchObject({ state: 'withdrawn', snapshot: null });
+    expect((await other.post(`t/${pid}/finish`, waiting)).data.error.code).toBe('withdrawn');
+    at('2027-06-03T09:00:00Z');
+    expect((await captain.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ all: 2, streak: 2 });
+    expect((await other.get(`t/${pid}/today`)).data.member.totals).toMatchObject({ all: 1, streak: 1 });
+    expect((await publishedCards(db)).some((c) => c.id === card_id)).toBe(false);
+  });
+  it('serves only approved content in approved mode, and rests with an alert when there is none', async () => {
+    process.env.CONTENT_MODE = 'approved';
+    try {
+      at('2027-07-06T09:00:00Z');
+      const { pid, captain } = await newTeam();
+      expect((await captain.get(`t/${pid}/today`)).data.challenge.state).toBe('rest_day');
+      expect((await db.query(`select * from operator_alerts where kind='no_workout'`)).length).toBeGreaterThan(0);
+      const card = LIBRARY.find((c) => c.id === 'mobility')!;
+      await approveCard(db, card.id, 'Dr Test');
+      expect((await publishedCards(db)).map((c) => c.id)).toEqual(['mobility']);
+      const edited = structuredClone(card); edited.levels[0][0].target = 99;
+      expect(await publishedCards(db, [edited])).toEqual([]);
+      at('2027-07-07T09:00:00Z');
+      expect((await captain.get(`t/${pid}/today`)).data.challenge).toMatchObject({ state: 'active', preview: false, snapshot: { title: 'Mobility' } });
+    } finally { process.env.CONTENT_MODE = 'preview'; }
+  });
+});
